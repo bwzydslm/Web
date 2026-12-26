@@ -11,7 +11,7 @@ export default {
   brand: {
     name: 'Amoyba的小屋',
     subtitle: '(╹ڡ╹ )',
-    logo: '🍟',
+    logo: '♾️',
     logoImage: '',
     homeUrl: '/',
   },
@@ -44,7 +44,7 @@ export default {
    *   真要放联系方式，用一个一次性别名，或者直接引导到 /guestbook。
    */
   topbarActions: [
-    { label: 'GitHub', icon: 'github', href: 'https://github.com/bwzydslm/Web' },
+    { label: 'GitHub', icon: 'github', href: 'https://github.com/bwzydslm' },
   ],
   showSearch: true,
   searchPlaceholder: '搜索图墙 / 标签 / 描述…',
@@ -55,7 +55,7 @@ export default {
    */
   footer: {
     text: ' Amoyba的小屋',
-    note: 'D老师独家赞助',
+    note: 'D老师和基米奈可爱捏',
     /* 《MiSans 字体知识产权许可协议》要求：使用方须在软件中特别注明使用了 MiSans 字体。
        这行是履行该条款，不是装饰 —— 除非换成自有的字体，否则别删。 */
     credit: '字体 MiSans · 小米',
