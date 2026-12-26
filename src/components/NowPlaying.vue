@@ -2,8 +2,14 @@
 /* ============================================================================
  *  NowPlaying.vue —— 「正在播放」面板
  *
- *  版面（左封面 / 右信息+歌词，底部一条控制条）参考了常见音乐客户端的信息层级，
- *  但只保留本站真有的能力：没有 MV / 评论 / 收藏 / 相似推荐，就一个都不放。
+ *  版面参考了常见音乐客户端的信息层级，但只保留本站真有的能力：
+ *  没有 MV / 评论 / 收藏 / 相似推荐，就一个都不放。
+ *
+ *  上半区（舞台）在「黑胶」和「歌词」之间二选一，不并存：
+ *    · 黑胶 —— 唱片居中旋转 + 唱臂落针，纯视觉
+ *    · 歌词 —— 占满整行的滚动歌词
+ *  切换入口就是歌名下面那排标签里的分段按钮；不点它就按「有没有歌词」自动选
+ *  （有歌词看歌词、纯音乐看唱片），点过之后记住你的选择。
  *
  *  控制条三段式：
  *    左  播放模式（列表循环 / 单曲循环 / 随机播放）
@@ -19,6 +25,7 @@ import { computed } from 'vue'
 import AppIcon from './AppIcon.vue'
 import PlayerSlider from './PlayerSlider.vue'
 import LyricScroller from './LyricScroller.vue'
+import { useSetting } from '../lib/prefs'
 import {
   currentTrack,
   fmtTime,
@@ -43,6 +50,21 @@ const cover = computed(() => {
 
 const modeMeta = computed(() => MODE_META[music.mode] || MODE_META.list)
 
+/* ---------------- 黑胶 / 歌词：二选一 ---------------- */
+/** 'auto' 表示没手动选过，按当前曲目有没有歌词自动决定 */
+const stagePref = useSetting('music.stage', 'auto')
+
+const stage = computed(() => {
+  const p = stagePref.value
+  if (p === 'disc' || p === 'lyric') return p
+  return music.lyrics.length ? 'lyric' : 'disc'
+})
+const isLyric = computed(() => stage.value === 'lyric')
+
+function setStage(v) {
+  stagePref.value = v
+}
+
 /** 静音时滑条显示 0，取消静音后回到原音量 */
 const volPct = computed(() => Math.round((music.muted ? 0 : music.volume) * 100))
 const volDisabled = computed(() => !hasTrack.value)
@@ -65,51 +87,72 @@ function onWheel(e) {
 
 <template>
   <section class="np">
-    <!-- ================= 上半：封面 + 信息 + 歌词 ================= -->
+    <!-- ================= 上半：曲目信息 + 舞台（黑胶 / 歌词 二选一） ================= -->
     <div class="np__hero">
-      <!-- 左：黑胶唱片 -->
-      <div class="np__art">
-        <div class="np__disc" :class="{ 'is-spinning': music.playing }">
-          <div class="np__disc-art">
-            <img v-if="cover" :src="cover" alt="">
-            <AppIcon v-else name="music" :size="32" />
-          </div>
-          <span class="np__disc-hole" />
-        </div>
-        <span class="np__arm" :class="{ 'is-on': music.playing }" aria-hidden="true" />
-      </div>
+      <header class="np__head">
+        <h2 class="np__name" :title="hasTrack ? currentTrack.name : ''">
+          {{ hasTrack ? currentTrack.name : '未在播放' }}
+        </h2>
 
-      <!-- 右：曲目信息 + 歌词 -->
-      <div class="np__side">
-        <header class="np__head">
-          <h2 class="np__name" :title="hasTrack ? currentTrack.name : ''">
-            {{ hasTrack ? currentTrack.name : '未在播放' }}
-          </h2>
+        <p v-if="hasTrack" class="np__meta">
+          <span class="np__artist">{{ currentTrack.artist || '未知歌手' }}</span>
+          <span v-if="currentTrack.album" class="np__album">
+            <span class="np__dot">·</span>{{ currentTrack.album }}
+          </span>
+        </p>
 
-          <p class="np__meta">
-            <template v-if="hasTrack">
-              <span class="np__artist">{{ currentTrack.artist || '未知歌手' }}</span>
-              <span v-if="currentTrack.album" class="np__album">
-                <span class="np__dot">·</span>{{ currentTrack.album }}
-              </span>
-            </template>
-            <template v-else>从右侧播放列表挑一首开始</template>
-          </p>
+        <div class="np__tags">
+          <span v-if="music.resolving" class="tag">获取播放地址…</span>
+          <span v-if="hasTrack && currentTrack.online" class="tag">网易云</span>
+          <span v-if="hasTrack && !music.lyrics.length && !music.resolving" class="tag">纯音乐</span>
 
-          <div class="np__tags">
-            <span v-if="music.resolving" class="tag">获取播放地址…</span>
-            <span v-if="hasTrack && currentTrack.online" class="tag">网易云</span>
-            <span v-if="hasTrack && music.lyrics.length" class="tag tag--accent">
+          <!-- 原来的「歌词」标签换成真正的切换按钮 -->
+          <div class="np__seg" role="group" aria-label="显示黑胶唱片或歌词">
+            <button
+              class="np__seg-btn"
+              :class="{ 'is-on': !isLyric }"
+              type="button"
+              :aria-pressed="!isLyric"
+              title="只看黑胶唱片"
+              @click="setStage('disc')"
+            >
+              <AppIcon name="music" :size="12" />
+              <span>唱片</span>
+            </button>
+            <button
+              class="np__seg-btn"
+              :class="{ 'is-on': isLyric }"
+              type="button"
+              :aria-pressed="isLyric"
+              title="只看歌词"
+              @click="setStage('lyric')"
+            >
               <AppIcon name="lyric" :size="12" />
-              歌词
-            </span>
-            <span v-else-if="hasTrack && !music.resolving" class="tag">纯音乐</span>
+              <span>歌词</span>
+            </button>
           </div>
-        </header>
-
-        <div class="np__lyric">
-          <LyricScroller @seek="onSeek" />
         </div>
+      </header>
+
+      <div class="np__stage">
+        <Transition name="np-swap" mode="out-in">
+          <!-- 黑胶 -->
+          <div v-if="!isLyric" key="disc" class="np__art">
+            <div class="np__disc" :class="{ 'is-spinning': music.playing }">
+              <div class="np__disc-art">
+                <img v-if="cover" :src="cover" alt="">
+                <AppIcon v-else name="music" :size="32" />
+              </div>
+              <span class="np__disc-hole" />
+            </div>
+            <span class="np__arm" :class="{ 'is-on': music.playing }" aria-hidden="true" />
+          </div>
+
+          <!-- 歌词 -->
+          <div v-else key="lyric" class="np__lyric">
+            <LyricScroller @seek="onSeek" />
+          </div>
+        </Transition>
       </div>
     </div>
 
@@ -136,7 +179,7 @@ function onWheel(e) {
         <button
           class="np__mode"
           type="button"
-          :title="modeMeta.label + '（点击切换）'"
+          :title="modeMeta.label"
           :aria-label="'播放模式：' + modeMeta.label"
           @click="setMode('cycle')"
         >
@@ -207,119 +250,9 @@ function onWheel(e) {
 
 /* ---------------- 上半区 ---------------- */
 .np__hero {
-  display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
-  gap: 30px;
-  align-items: stretch;
-  min-height: 292px;
-}
-
-/* ---------------- 黑胶 ---------------- */
-.np__art {
-  position: relative;
-  align-self: center;
-  width: 208px;
-  height: 208px;
-}
-
-.np__disc {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background:
-    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 5px),
-    radial-gradient(circle at 50% 50%, #232329 0 62%, #101014 62% 72%, #1a1a20 72% 100%);
-  box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.5),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  animation: np-spin 22s linear infinite;
-  animation-play-state: paused;
-}
-.np__disc.is-spinning {
-  animation-play-state: running;
-}
-
-.np__disc-art {
-  width: 60%;
-  height: 60%;
-  border-radius: 50%;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
-  color: var(--accent, #a78bfa);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
-}
-.np__disc-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.np__disc-hole {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #0b0b0e;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14);
-}
-
-/* 唱臂：装饰件，播放时落针 */
-.np__arm {
-  position: absolute;
-  top: 2px;
-  left: 4px;
-  width: 108px;
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #ececf4, #a9a9bb);
-  transform-origin: 3px 50%;
-  transform: rotate(26deg);
-  transition: transform 0.6s cubic-bezier(0.34, 1.2, 0.64, 1);
-  pointer-events: none;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
-}
-.np__arm::before,
-.np__arm::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  background: #e7e7f0;
-}
-.np__arm::before {
-  left: -5px;
-  top: -4px;
-  width: 12px;
-  height: 12px;
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
-}
-.np__arm::after {
-  right: -3px;
-  top: -2px;
-  width: 8px;
-  height: 8px;
-}
-.np__arm.is-on {
-  transform: rotate(50deg);
-}
-
-@keyframes np-spin {
-  to { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .np__disc { animation: none; }
-  .np__arm { transition: none; }
-}
-
-/* ---------------- 右侧信息 ---------------- */
-.np__side {
-  min-width: 0;
   display: flex;
   flex-direction: column;
+  min-height: 292px;
 }
 
 .np__head {
@@ -329,10 +262,12 @@ function onWheel(e) {
 
 .np__name {
   margin: 0 0 7px;
-  font-size: 21px;
-  font-weight: 750;
-  line-height: 1.35;
-  letter-spacing: 0.2px;
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -341,7 +276,7 @@ function onWheel(e) {
 .np__meta {
   margin: 0;
   font-size: 12.5px;
-  color: var(--muted, #8c8c97);
+  color: var(--muted);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -349,7 +284,7 @@ function onWheel(e) {
   line-height: 1.6;
 }
 .np__artist {
-  color: var(--text-2, #b9b9c4);
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -370,17 +305,187 @@ function onWheel(e) {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  align-items: center;
   margin-top: 10px;
   min-height: 20px;
 }
 
-/* 歌词区：吃掉剩余高度 */
-.np__lyric {
+/* 唱片 / 歌词 切换 */
+.np__seg {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.np__seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease;
+}
+.np__seg-btn:hover {
+  color: var(--accent);
+}
+.np__seg-btn.is-on {
+  color: var(--bg);
+  background: var(--accent);
+  font-weight: 600;
+}
+.np__seg-btn.is-on:hover {
+  color: var(--bg);
+  background: var(--accent-2);
+}
+.np__seg-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* ---------------- 舞台：黑胶 / 歌词 二选一 ---------------- */
+.np__stage {
   flex: 1 1 auto;
-  min-height: 168px;
-  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 208px;
+  margin-top: 6px;
+}
+
+/* 切换时淡入淡出，避免整块硬跳 */
+.np-swap-enter-active,
+.np-swap-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.np-swap-enter-from {
+  opacity: 0;
+  transform: scale(0.98);
+}
+.np-swap-leave-to {
+  opacity: 0;
+}
+
+/* ---------------- 黑胶 ---------------- */
+.np__art {
+  position: relative;
+  width: 208px;
+  height: 208px;
+}
+
+.np__disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 5px),
+    radial-gradient(circle at 50% 50%, #2b2924 0 62%, #14130f 62% 72%, #22201b 72% 100%);
+  box-shadow:
+    0 16px 34px rgba(28, 27, 24, 0.24),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  animation: np-spin 22s linear infinite;
+  animation-play-state: paused;
+}
+.np__disc.is-spinning {
+  animation-play-state: running;
+}
+
+.np__disc-art {
+  width: 60%;
+  height: 60%;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--card-2);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.np__disc-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.np__disc-hole {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #14130f;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.16);
+}
+
+/* 唱臂：装饰件，播放时落针 */
+.np__arm {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  width: 108px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ebe5d7, #9b9588);
+  transform-origin: 3px 50%;
+  transform: rotate(26deg);
+  transition: transform 0.6s cubic-bezier(0.34, 1.2, 0.64, 1);
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(28, 27, 24, 0.28);
+}
+.np__arm::before,
+.np__arm::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: #e6dfd0;
+}
+.np__arm::before {
+  left: -5px;
+  top: -4px;
+  width: 12px;
+  height: 12px;
+  box-shadow: 0 0 0 2px rgba(28, 27, 24, 0.2);
+}
+.np__arm::after {
+  right: -3px;
+  top: -2px;
+  width: 8px;
+  height: 8px;
+}
+.np__arm.is-on {
+  transform: rotate(50deg);
+}
+
+@keyframes np-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .np__disc { animation: none; }
+  .np__arm { transition: none; }
+  .np-swap-enter-active,
+  .np-swap-leave-active { transition: none; }
+}
+
+/* ---------------- 歌词舞台：占满整行 ---------------- */
+.np__lyric {
+  width: 100%;
+  align-self: stretch;
+  height: 208px;
   padding-top: 10px;
-  border-top: 1px solid var(--line-soft, #26262c);
+  border-top: 1px solid var(--line-soft);
+  box-sizing: border-box;
 }
 
 /* ---------------- 进度 ---------------- */
@@ -393,8 +498,10 @@ function onWheel(e) {
 .np__time {
   flex: 0 0 auto;
   min-width: 42px;
-  font-size: 11.5px;
-  color: var(--muted, #8c8c97);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -428,22 +535,29 @@ function onWheel(e) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted, #8c8c97);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text-2);
   font: inherit;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 .np__mode:hover {
-  color: var(--text, #f5f5f7);
-  background: rgba(255, 255, 255, 0.05);
-  border-color: var(--line, #35353d);
+  color: var(--accent);
+  background: var(--bg);
+  border-color: var(--accent);
+}
+.np__mode:active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 .np__mode-label {
+  font-family: var(--mono);
   font-size: 11.5px;
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
@@ -453,25 +567,28 @@ function onWheel(e) {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted, #8c8c97);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text-2);
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease, transform 0.15s var(--ease, ease);
 }
 .np__icon:hover {
-  color: var(--text, #f5f5f7);
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--bg);
 }
 .np__icon:active {
-  transform: scale(0.92);
-  color: var(--accent, #a78bfa);
+  transform: scale(0.96);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 .np__icon--nav {
   width: 38px;
   height: 38px;
-  color: var(--text-2, #b9b9c4);
+  color: var(--text-2);
 }
 .np__icon--vol {
   width: 28px;
@@ -485,29 +602,38 @@ function onWheel(e) {
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: none;
-  background: linear-gradient(135deg, var(--accent, #a78bfa), var(--accent-2, #8b5cf6));
-  color: #150e22;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  color: var(--accent);
   cursor: pointer;
-  box-shadow: 0 8px 22px rgba(124, 92, 240, 0.34);
-  transition: transform 0.15s var(--ease, ease), filter 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease,
+    transform 0.15s var(--ease, ease);
 }
 .np__play:hover {
-  filter: brightness(1.08);
-  transform: scale(1.05);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  transform: scale(1.03);
 }
 .np__play:active {
-  transform: scale(0.95);
+  transform: scale(0.98);
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  color: var(--bg);
 }
 .np__play[disabled] {
   opacity: 0.4;
   cursor: not-allowed;
-  box-shadow: none;
+  border-color: var(--line);
+  color: var(--muted);
+  background: var(--bg);
 }
 .np__play[disabled]:hover {
   transform: none;
-  filter: none;
+  background: var(--bg);
+  border-color: var(--line);
+  color: var(--muted);
 }
 
 /* 音量：常驻细条，摆在控制条里，天然不会被卡片裁掉 */
@@ -528,10 +654,10 @@ function onWheel(e) {
 .np__error {
   margin: 6px 0 0;
   padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(255, 120, 120, 0.09);
-  border: 1px solid rgba(255, 120, 120, 0.24);
-  color: #ff9a9a;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft);
+  border: 1px solid rgba(162, 74, 61, 0.28);
+  color: var(--danger);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -539,21 +665,10 @@ function onWheel(e) {
 /* ---------------- 窄屏 ---------------- */
 @media (max-width: 900px) {
   .np__hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
     min-height: 0;
   }
-  .np__art {
-    width: 160px;
-    height: 160px;
-    justify-self: center;
-  }
-  .np__side {
-    align-items: center;
-    text-align: center;
-  }
   .np__head {
-    width: 100%;
+    text-align: center;
   }
   .np__meta {
     justify-content: center;
@@ -561,9 +676,15 @@ function onWheel(e) {
   .np__tags {
     justify-content: center;
   }
+  .np__seg {
+    margin-left: 0;
+  }
+  .np__art {
+    width: 160px;
+    height: 160px;
+  }
   .np__lyric {
-    width: 100%;
-    max-height: 200px;
+    height: 200px;
   }
   .np__mode-label {
     display: none;

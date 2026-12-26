@@ -137,12 +137,15 @@ function isCurrent(t, i) {
 <template>
   <div class="music-page">
     <!-- ================= 页头 ================= -->
-    <header class="mp-head">
-      <div class="mp-crumb">
-        <span class="mp-crumb__badge"><AppIcon name="music" :size="13" /></span>
-        <span class="mp-crumb__path">/music</span>
+    <header class="page-head">
+      <div class="page-head__main">
+        <div class="page-head__crumb">
+          <span class="page-head__badge"><AppIcon name="music" :size="13" /></span>
+          <span>/music</span>
+        </div>
+        <h2 class="page-head__title">音乐</h2>
       </div>
-      <h1 class="mp-title">音乐</h1>
+      <span class="page-head__en">Music</span>
     </header>
 
     <div class="mp-stage">
@@ -152,9 +155,6 @@ function isCurrent(t, i) {
           <span class="card__title">
             <AppIcon name="music" :size="14" />
             正在播放
-          </span>
-          <span class="card__hint">
-            {{ music.playing ? '播放中' : '已暂停' }}
           </span>
         </div>
 
@@ -204,7 +204,7 @@ function isCurrent(t, i) {
               v-model="keyword"
               class="input mp-search__input"
               type="search"
-              :placeholder="relayOn ? '搜网易云曲库，或本地歌名' : '搜歌名、歌手、专辑'"
+              placeholder="搜歌名、歌手、专辑"
               @input="doSearch"
             >
             <button
@@ -219,11 +219,10 @@ function isCurrent(t, i) {
 
         <div class="card__body card__body--flush mp-side__list">
           <div v-if="isEmpty && !isSearching" class="mp-empty mp-empty--tall">
-            <div class="mp-empty__title">播放列表是空的</div>
-            <div>去上传页传一首，或直接用上面的搜索找网易云的歌</div>
+            <div class="mp-empty__title">播放列表为空</div>
           </div>
           <div v-else-if="onlineState === 'loading' && !showing.length" class="mp-empty">
-            正在网易云里找…
+            搜索中…
           </div>
           <div v-else-if="isSearching && !showing.length" class="mp-empty">
             没有匹配的歌曲
@@ -265,41 +264,14 @@ function isCurrent(t, i) {
 .music-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-/* ---------- 页头 ---------- */
-.mp-crumb {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 8px;
-}
-.mp-crumb__badge {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  background: var(--accent, #a78bfa);
-  color: #14121c;
-}
-.mp-crumb__path {
-  font-size: 12px;
-  opacity: 0.6;
-}
-.mp-title {
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  margin: 0 0 6px;
+  gap: 20px;
 }
 
 /* ---------- 主面板 + 侧栏 ---------- */
 .mp-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 328px;
+  gap: var(--gap);
   align-items: start;
 }
 
@@ -311,7 +283,7 @@ function isCurrent(t, i) {
 .mp-now__body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 /* ---------- 歌单条 ---------- */
@@ -319,22 +291,22 @@ function isCurrent(t, i) {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.07));
+  padding: 11px 13px;
+  border-radius: var(--radius);
+  background: var(--card-2);
+  border: 1px solid var(--line-soft);
 }
 .mp-strip__cover {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex: 0 0 auto;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.1));
-  color: var(--accent, #a78bfa);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--accent);
 }
 .mp-strip__cover img {
   width: 100%;
@@ -347,16 +319,19 @@ function isCurrent(t, i) {
 }
 .mp-strip__name {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.5;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mp-strip__sub {
-  font-size: 11px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
   line-height: 1.6;
-  opacity: 0.55;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -371,28 +346,28 @@ function isCurrent(t, i) {
 /* ---------- 侧栏列表 ---------- */
 .mp-side {
   position: sticky;
-  top: 16px;
+  top: calc(var(--topbar-h) + 16px);
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 120px);
+  max-height: calc(100vh - var(--topbar-h) - 32px);
 }
 .mp-side__search {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line-soft, rgba(255, 255, 255, 0.07));
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line-soft);
 }
 .mp-side__list {
   flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  scrollbar-color: var(--line, #35353d) transparent;
+  scrollbar-color: var(--line) transparent;
   min-height: 160px;
 }
 .mp-side__list::-webkit-scrollbar {
   width: 6px;
 }
 .mp-side__list::-webkit-scrollbar-thumb {
-  background: var(--line, #35353d);
+  background: var(--line);
   border-radius: 999px;
 }
 
@@ -404,16 +379,20 @@ function isCurrent(t, i) {
 }
 .mp-search__icon {
   position: absolute;
-  left: 10px;
-  opacity: 0.45;
+  left: 11px;
+  color: var(--muted);
   pointer-events: none;
 }
 .mp-search__input {
   width: 100%;
-  padding-left: 30px;
-  padding-right: 28px;
-  height: 30px;
+  padding-left: 32px;
+  padding-right: 32px;
+  height: 36px;
   font-size: 12px;
+  border-radius: 999px;
+  background: var(--bg);
+  padding-top: 0;
+  padding-bottom: 0;
 }
 /* 去掉 type=search 自带的那个叉，用自己的 */
 .mp-search__input::-webkit-search-cancel-button {
@@ -421,22 +400,30 @@ function isCurrent(t, i) {
 }
 .mp-search__clear {
   position: absolute;
-  right: 6px;
-  width: 18px;
-  height: 18px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   display: grid;
   place-items: center;
-  border: none;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.09);
-  color: var(--muted, #8c8c97);
-  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
 }
 .mp-search__clear:hover {
-  color: var(--text, #f5f5f7);
-  background: rgba(255, 255, 255, 0.16);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--bg);
+}
+.mp-search__clear:active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* ---------- 列表行 ---------- */
@@ -445,41 +432,45 @@ function isCurrent(t, i) {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 14px;
+  padding: 10px 15px;
   border: none;
-  border-bottom: 1px solid var(--line-soft, rgba(255, 255, 255, 0.07));
+  border-bottom: 1px solid var(--line-soft);
   background: transparent;
-  color: inherit;
+  color: var(--text-2);
   font: inherit;
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease;
 }
 .mp-row:last-child {
   border-bottom: none;
 }
 .mp-row:hover {
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--accent-soft);
+  color: var(--text);
 }
 .mp-row.is-current {
-  background: var(--accent-soft, rgba(167, 139, 250, 0.16));
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 .mp-row.is-current .mp-row__name {
-  color: var(--accent, #a78bfa);
-  font-weight: 600;
+  color: var(--accent);
+  font-weight: 650;
 }
 .mp-row__idx {
   width: 20px;
   flex: 0 0 auto;
-  font-size: 11px;
-  opacity: 0.4;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
 }
 .mp-row.is-current .mp-row__idx {
-  opacity: 1;
+  color: var(--accent);
 }
 .mp-row__main {
   flex: 1 1 auto;
@@ -489,12 +480,13 @@ function isCurrent(t, i) {
   gap: 2px;
 }
 .mp-row__cover {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line-soft);
+  background: var(--card-2);
 }
 .mp-row__cover img {
   width: 100%;
@@ -503,21 +495,24 @@ function isCurrent(t, i) {
   display: block;
 }
 .mp-row__name {
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mp-row__artist {
-  font-size: 11px;
-  opacity: 0.5;
+  font-size: 10.5px;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mp-row__dur {
   flex: 0 0 auto;
-  font-size: 11px;
-  opacity: 0.4;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -531,7 +526,7 @@ function isCurrent(t, i) {
 .mp-bars i {
   width: 2px;
   border-radius: 1px;
-  background: var(--accent, #a78bfa);
+  background: var(--accent);
   animation: mp-bounce 0.9s ease-in-out infinite;
 }
 .mp-bars i:nth-child(1) { height: 60%; animation-delay: -0.2s; }
@@ -548,18 +543,20 @@ function isCurrent(t, i) {
 
 /* ---------- 空状态 ---------- */
 .mp-empty {
-  padding: 22px 16px;
-  font-size: 12px;
+  padding: 24px 18px;
+  font-size: 12.5px;
   line-height: 1.8;
-  opacity: 0.55;
+  color: var(--muted);
 }
 .mp-empty--tall {
   padding: 44px 16px;
 }
 .mp-empty__title {
-  font-size: 13px;
+  font-family: var(--font-serif);
+  font-size: 15px;
   font-weight: 600;
-  opacity: 0.9;
+  letter-spacing: 0.02em;
+  color: var(--text);
   margin-bottom: 6px;
 }
 

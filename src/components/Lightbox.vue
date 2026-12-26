@@ -186,9 +186,9 @@ const enabled = () => Store.get('wall.lightbox', true)
     <div class="lightbox__bar">
       <span>{{ caption || '—' }}</span>
       <span class="lightbox__zoom">
-        <button class="icon-btn icon-btn--sm" type="button" title="缩小（或按 -）" @click="zoomTo(scale / 1.5)">−</button>
-        <button class="lightbox__pct" type="button" title="点击还原（或按 0）" @click="reset">{{ Math.round(scale * 100) }}%</button>
-        <button class="icon-btn icon-btn--sm" type="button" title="放大（或按 +）" @click="zoomTo(scale * 1.5)">+</button>
+        <button class="icon-btn icon-btn--sm" type="button" title="缩小（-）" @click="zoomTo(scale / 1.5)">−</button>
+        <button class="lightbox__pct" type="button" title="还原（0）" @click="reset">{{ Math.round(scale * 100) }}%</button>
+        <button class="icon-btn icon-btn--sm" type="button" title="放大（+）" @click="zoomTo(scale * 1.5)">+</button>
       </span>
     </div>
   </div>

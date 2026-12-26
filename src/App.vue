@@ -20,10 +20,10 @@ import { navigating, prefetchRoutes } from './router'
 
 const route = useRoute()
 
-/* 页脚显隐与卡片微光由设置页控制，这里消费同一份共享 ref */
+/* 页脚显隐与卡片柔和阴影由设置页控制，这里消费同一份共享 ref（沿用 ui.glow 旧键） */
 const showFooter = useSetting('ui.showFooter', true)
-const glow = useSetting('ui.glow', true)
-watch(glow, (v) => document.documentElement.classList.toggle('no-glow', !v), { immediate: true })
+const cardShadow = useSetting('ui.glow', true)
+watch(cardShadow, (v) => document.documentElement.classList.toggle('no-glow', !v), { immediate: true })
 
 /** 当前路由对应的功能是否被 features 关掉 */
 const locked = computed(() => {
@@ -53,8 +53,6 @@ function backToTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-let autoTimer = null
-
 onMounted(() => {
   applyAccent()
   applyMode(themePref.value)
@@ -66,16 +64,10 @@ onMounted(() => {
   prefetchRoutes()
 
   document.addEventListener('keydown', onKeydown)
-
-  /* 「跟随时间」模式下每 10 分钟重算一次，跨过 7:00 / 19:00 会自动切换 */
-  autoTimer = setInterval(() => {
-    if (themePref.value === 'auto') applyMode('auto')
-  }, 10 * 60 * 1000)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
-  if (autoTimer) clearInterval(autoTimer)
 })
 
 /* 主题偏好变了立即应用 */
@@ -113,7 +105,7 @@ watch(themePref, (v) => applyMode(v))
   right: 0;
   height: 2px;
   z-index: 9999;
-  background: var(--accent, #a78bfa);
+  background: var(--accent);
   transform-origin: left center;
   animation: navbar 1.1s ease-in-out infinite;
   pointer-events: none;

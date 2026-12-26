@@ -90,7 +90,6 @@ onBeforeUnmount(() => clearTimeout(resumeTimer))
     <!-- 没有在播任何歌 -->
     <div v-if="!hasTrack" class="ls__empty">
       <div class="ls__empty-title">还没有开始播放</div>
-      <div class="ls__empty-sub">从右边播放列表里挑一首</div>
     </div>
 
     <!-- 有歌但没歌词 -->
@@ -150,18 +149,20 @@ onBeforeUnmount(() => clearTimeout(resumeTimer))
 .ls__note {
   font-size: 30px;
   line-height: 1;
-  color: var(--accent, #a78bfa);
-  opacity: 0.5;
+  color: var(--accent);
+  opacity: 0.6;
   margin-bottom: 4px;
 }
 .ls__empty-title {
-  font-size: 14px;
+  font-family: var(--font-serif);
+  font-size: 15px;
   font-weight: 600;
-  color: var(--text, #f5f5f7);
+  letter-spacing: 0.03em;
+  color: var(--text);
 }
 .ls__empty-sub {
   font-size: 12px;
-  color: var(--muted, #8c8c97);
+  color: var(--muted);
   max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -182,14 +183,14 @@ onBeforeUnmount(() => clearTimeout(resumeTimer))
   mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14%, #000 86%, transparent 100%);
   scrollbar-width: thin;
-  scrollbar-color: var(--line, #35353d) transparent;
+  scrollbar-color: var(--line) transparent;
   overscroll-behavior: contain;
 }
 .ls__box::-webkit-scrollbar {
   width: 6px;
 }
 .ls__box::-webkit-scrollbar-thumb {
-  background: var(--line, #35353d);
+  background: var(--line);
   border-radius: 999px;
 }
 .ls__box::-webkit-scrollbar-track {
@@ -206,27 +207,25 @@ onBeforeUnmount(() => clearTimeout(resumeTimer))
   padding: 7px 14px;
   font-size: 13px;
   line-height: 1.55;
-  color: var(--muted, #8c8c97);
+  color: var(--muted);
   text-align: center;
   border-radius: 8px;
   cursor: pointer;
-  transition: color 0.24s var(--ease, ease), transform 0.24s var(--ease, ease),
-    opacity 0.24s var(--ease, ease);
+  transition: color 0.24s var(--ease, ease), opacity 0.24s var(--ease, ease),
+    font-weight 0.24s var(--ease, ease);
   opacity: 0.55;
 }
 .ls__line:hover {
   opacity: 0.9;
-  color: var(--text, #f5f5f7);
+  color: var(--text);
 }
 .ls__line.is-past {
   opacity: 0.34;
 }
 .ls__line.is-active {
-  color: var(--accent, #a78bfa);
+  color: var(--accent);
   font-weight: 650;
   font-size: 14.5px;
   opacity: 1;
-  transform: scale(1.03);
-  text-shadow: 0 0 18px var(--accent-soft, rgba(167, 139, 250, 0.16));
 }
 </style>

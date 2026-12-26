@@ -5,13 +5,13 @@ import { useRoute, useRouter } from 'vue-router'
 import config from '../config'
 import AppIcon from './AppIcon.vue'
 import { Store } from '../lib/store'
+import { activeTheme, toggleTheme } from '../lib/theme'
 
 const route = useRoute()
 const router = useRouter()
 const keyword = ref('')
 
 const title = computed(() => route.meta.title || config.brand.name)
-const desc = computed(() => route.meta.desc || '')
 
 function toggleSidebar() {
   if (window.matchMedia('(max-width: 900px)').matches) {
@@ -38,7 +38,6 @@ function onSearch() {
 
     <div class="topbar__title">
       <h1 class="page-title">{{ title }}</h1>
-      <p class="page-desc">{{ desc }}</p>
     </div>
 
     <div class="topbar__right">
@@ -51,6 +50,17 @@ function onSearch() {
           @keydown.enter="onSearch"
         >
       </label>
+
+      <button
+        class="icon-btn topbar__theme"
+        type="button"
+        :title="activeTheme === 'eyecare' ? '当前护眼，点击切换到浅色' : '当前浅色，点击切换到护眼'"
+        :aria-label="activeTheme === 'eyecare' ? '当前护眼，点击切换到浅色' : '当前浅色，点击切换到护眼'"
+        @click="toggleTheme"
+      >
+        <AppIcon :name="activeTheme === 'eyecare' ? 'sun' : 'moon'" :size="15" />
+        <span>{{ activeTheme === 'eyecare' ? '护眼' : '浅色' }}</span>
+      </button>
 
       <template v-for="a in config.topbarActions" :key="a.label">
         <a
@@ -70,3 +80,28 @@ function onSearch() {
     </div>
   </header>
 </template>
+
+<style scoped>
+.topbar__theme {
+  width: auto;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .topbar__theme {
+    width: 38px;
+    padding: 0;
+  }
+  .topbar__theme span {
+    display: none;
+  }
+}
+</style>

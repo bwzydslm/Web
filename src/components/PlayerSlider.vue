@@ -184,14 +184,14 @@ defineExpose({ dragging })
   touch-action: none;
 }
 .ps:focus-visible .ps__track {
-  box-shadow: 0 0 0 3px var(--accent-soft, rgba(167, 139, 250, 0.16));
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .ps__track {
   position: relative;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--line);
   cursor: pointer;
   transition: height 0.14s var(--ease, ease);
 }
@@ -211,14 +211,15 @@ defineExpose({ dragging })
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--accent-line);
+  opacity: 0.55;
 }
 
 .ps__fill {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--accent, #a78bfa), var(--accent-2, #8b5cf6));
+  background: var(--accent);
 }
 
 .ps__hover {
@@ -226,7 +227,8 @@ defineExpose({ dragging })
   top: -3px;
   bottom: -3px;
   width: 1px;
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--accent-2);
+  opacity: 0.45;
   pointer-events: none;
 }
 
@@ -237,8 +239,9 @@ defineExpose({ dragging })
   height: 11px;
   margin: -5.5px 0 0 -5.5px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+  background: var(--card);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 1px 3px rgba(28, 27, 24, 0.18);
   opacity: 0;
   transform: scale(0.6);
   transition: opacity 0.14s ease, transform 0.14s var(--ease, ease);
@@ -255,16 +258,18 @@ defineExpose({ dragging })
   position: absolute;
   bottom: 16px;
   transform: translateX(-50%);
-  padding: 3px 8px;
-  border-radius: 7px;
-  background: var(--card, #131317);
-  border: 1px solid var(--line, #35353d);
-  color: var(--text, #f5f5f7);
-  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-hover);
   z-index: 6;
 }
 

@@ -77,10 +77,11 @@ function collapse() {
         <button
           class="icon-btn"
           type="button"
-          :title="activeTheme === 'dark' ? '当前深色，点击切换到浅色' : '当前浅色，点击切换到深色'"
+          :title="activeTheme === 'eyecare' ? '当前护眼，点击切换到浅色' : '当前浅色，点击切换到护眼'"
+          :aria-label="activeTheme === 'eyecare' ? '当前护眼，点击切换到浅色' : '当前浅色，点击切换到护眼'"
           @click="toggleTheme"
         >
-          <AppIcon :name="activeTheme === 'dark' ? 'sun' : 'moon'" :size="17" />
+          <AppIcon :name="activeTheme === 'eyecare' ? 'sun' : 'moon'" :size="17" />
         </button>
         <a
           v-for="s in socials"

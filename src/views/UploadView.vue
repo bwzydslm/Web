@@ -37,7 +37,7 @@ const queue = ref([])
 const uploading = ref(false)
 /** image | audio */
 const mode = ref('image')
-const uploadState = ref('等待中…')
+const uploadState = ref('')
 
 const quality = useSetting('upload.quality', 82)
 const album = useSetting('upload.album', '未分类')
@@ -167,7 +167,7 @@ function clearQueue() {
   if (uploading.value) return
   queue.value.forEach((it) => URL.revokeObjectURL(it.url))
   queue.value = []
-  uploadState.value = '等待中…'
+  uploadState.value = ''
 }
 
 function statusLabel(it) {
@@ -209,7 +209,7 @@ async function startUpload() {
   }
 
   if (!configured.value) {
-    toast('还没配置后端口令，先做本地预览', 'info')
+    toast('未填写口令，先做本地预览', 'info')
     localOnly()
     return
   }
@@ -314,7 +314,7 @@ function localOnly() {
     })
   })
   Store.set('wall.items', items)
-  uploadState.value = '本地预览模式：已记录 ' + queue.value.length + ' 张（没有上传）'
+  uploadState.value = '本地预览：已记录 ' + queue.value.length + ' 张（未上传）'
   toast('已记录到本地（刷新后图片地址会失效）', 'info')
 }
 
@@ -351,14 +351,20 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
+    <header class="page-head">
+      <div class="page-head__main">
+        <div class="page-head__crumb">
+          <span class="page-head__badge"><AppIcon name="upload" :size="13" /></span>
+          <span>/upload</span>
+        </div>
+        <h2 class="page-head__title">上传</h2>
+      </div>
+      <span class="page-head__en">Upload</span>
+    </header>
+
     <!-- 模式提示 -->
-    <div class="notice" :class="configured ? 'notice--ok' : 'notice--warn'">
-      <template v-if="configured">
-        已连接后端：上传会把文件存进 R2，元数据写进 D1。
-      </template>
-      <template v-else>
-        未配置后端口令：现在只做本地预览，文件不会发出去。到「设置 → 服务端 / API」填入口令即可启用真上传。
-      </template>
+    <div v-if="!configured" class="notice notice--warn">
+      未填写口令，当前仅本地预览。到「设置」验证后即可上传。
     </div>
 
     <!-- 图片 / 音频 切换 -->
@@ -375,7 +381,7 @@ onBeforeUnmount(() => {
         <section class="card">
           <div class="card__head">
             <span class="card__title">选择图片</span>
-            <span class="card__hint">支持拖拽 · 可多选</span>
+            <span class="card__hint">可多选</span>
           </div>
           <div class="card__body">
             <div
@@ -389,8 +395,8 @@ onBeforeUnmount(() => {
               @drop.prevent="onDrop"
             >
               <div class="dropzone__ico">⬆</div>
-              <div class="dropzone__title">把图片拖到这里，或点击选择文件</div>
-              <div class="dropzone__hint">PNG / JPG / WebP / GIF，建议单张不超过 5MB</div>
+              <div class="dropzone__title">把图片拖到这里</div>
+              <div class="dropzone__hint">PNG / JPG / WebP / GIF · 建议单张 ≤ 5MB</div>
               <input
                 ref="fileInput"
                 type="file"
@@ -406,9 +412,6 @@ onBeforeUnmount(() => {
               <button class="btn btn--ghost" type="button" :disabled="uploading" @click="clearQueue">
                 清空列表
               </button>
-              <span class="muted">
-                {{ queue.length ? '已选择 ' + queue.length + ' 个文件' : '未选择文件' }}
-              </span>
             </div>
           </div>
         </section>
@@ -416,15 +419,14 @@ onBeforeUnmount(() => {
         <section class="card">
           <div class="card__head">
             <span class="card__title">上传队列</span>
-            <span class="card__hint">{{ queue.length }} 个文件</span>
+            <span v-if="queue.length" class="card__hint">{{ queue.length }} 个文件</span>
           </div>
           <div class="card__body card__body--flush">
             <div class="filelist">
               <div v-if="!queue.length" class="fileitem">
                 <div class="fileitem__thumb" />
                 <div class="fileitem__main">
-                  <div class="fileitem__name muted">还没有选择文件</div>
-                  <div class="fileitem__sub">选好文件后会出现在这里，并显示每个文件的上传进度条</div>
+                  <div class="fileitem__name muted">未选择文件</div>
                 </div>
               </div>
 
@@ -434,7 +436,7 @@ onBeforeUnmount(() => {
                   <div class="fileitem__name">{{ it.file.name }}</div>
                   <div class="fileitem__sub">
                     {{ dimText(it) }}{{ sizeText(it) }}
-                    <span v-if="it.error" style="color:#ff8a8a"> · {{ it.error }}</span>
+                    <span v-if="it.error" style="color:var(--danger)"> · {{ it.error }}</span>
                   </div>
                   <div
                     v-if="it.status === 'uploading' || it.status === 'done'"
@@ -466,13 +468,9 @@ onBeforeUnmount(() => {
           <button class="btn btn--primary" type="button" :disabled="uploading" @click="startUpload">
             {{ uploading ? '处理中…' : '开始上传' }}
           </button>
-          <span class="muted">{{ uploadState }}</span>
+          <span v-if="uploadState" class="muted">{{ uploadState }}</span>
         </div>
 
-        <p class="muted" style="margin-top:12px;font-size:12px">
-          提示：要先在「设置 → 服务端 / API」填入与云端一致的 <code>SITE_TOKEN</code>，
-          这里的上传才会真正写进 R2 和 D1。部署步骤见 <code>docs/cloudflare-d1-r2.md</code>。
-        </p>
       </div>
 
       <!-- ============ 右栏 ============ -->
@@ -486,7 +484,7 @@ onBeforeUnmount(() => {
             </label>
 
             <label class="field">
-              <span class="field__label">标签（用英文逗号分隔）</span>
+              <span class="field__label">标签（英文逗号分隔）</span>
               <input v-model="metaTags" class="input" type="text" placeholder="日常, 风景, 2026">
             </label>
 
@@ -510,7 +508,6 @@ onBeforeUnmount(() => {
           <div class="row">
             <div class="row__main">
               <div class="row__label">公开可见</div>
-              <div class="row__desc">关闭后只在「设置 → 私密」里能看到</div>
             </div>
             <div class="row__ctrl">
               <label class="switch">
@@ -523,7 +520,6 @@ onBeforeUnmount(() => {
           <div class="row">
             <div class="row__main">
               <div class="row__label">加入「最近更新」</div>
-              <div class="row__desc">上传后是否出现在首页</div>
             </div>
             <div class="row__ctrl">
               <label class="switch">

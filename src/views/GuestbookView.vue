@@ -110,19 +110,21 @@ onMounted(() => load())
 
 <template>
   <div class="gb">
-    <header class="gb-head">
-      <div class="gb-crumb">
-        <span class="gb-crumb__badge"><AppIcon name="message" :size="13" /></span>
-        <span class="gb-crumb__path">/guestbook</span>
+    <header class="page-head">
+      <div class="page-head__main">
+        <div class="page-head__crumb">
+          <span class="page-head__badge"><AppIcon name="message" :size="13" /></span>
+          <span>/guestbook</span>
+        </div>
+        <h2 class="page-head__title">留言板</h2>
       </div>
-      <h1 class="gb-title">留言板</h1>
+      <span class="page-head__en">Guestbook</span>
     </header>
 
     <!-- 发布 -->
     <section class="card">
       <div class="card__head">
         <span class="card__title">写留言</span>
-        <span class="card__hint">{{ items.length }} / {{ total }}</span>
       </div>
       <div class="card__body stack">
         <div class="gb-row">
@@ -131,13 +133,13 @@ onMounted(() => load())
             class="input"
             type="text"
             :maxlength="MAX_NAME"
-            placeholder="昵称（留空显示匿名访客）"
+            placeholder="昵称（留空匿名）"
           >
           <input
             v-model="contact"
             class="input"
             type="text"
-            placeholder="联系方式（可选，不会公开显示）"
+            placeholder="联系方式（选填，不公开）"
           >
         </div>
 
@@ -177,7 +179,7 @@ onMounted(() => load())
         <div v-if="error" class="gb-empty">{{ error }}</div>
 
         <div v-else-if="!items.length" class="gb-empty">
-          {{ loading ? '正在加载…' : '还没有人留言' }}
+          {{ loading ? '正在加载…' : '暂无留言' }}
         </div>
 
         <article v-for="m in items" :key="m.id" class="gb-item">
@@ -211,39 +213,13 @@ onMounted(() => load())
 .gb {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.gb-crumb {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 8px;
-}
-.gb-crumb__badge {
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  background: var(--accent, #a78bfa);
-  color: #14121c;
-}
-.gb-crumb__path {
-  font-size: 12px;
-  opacity: 0.6;
-}
-.gb-title {
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  margin: 0;
+  gap: 18px;
 }
 
 .gb-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 @media (max-width: 720px) {
   .gb-row {
@@ -266,25 +242,26 @@ onMounted(() => load())
   gap: 12px;
 }
 .gb-count {
-  font-size: 11px;
-  opacity: 0.4;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .gb-count.is-warn {
-  color: #ff8a8a;
-  opacity: 0.9;
+  color: var(--danger);
 }
 
 .gb-empty {
-  padding: 44px 16px;
+  padding: 48px 18px;
   text-align: center;
-  font-size: 12.5px;
-  opacity: 0.55;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .gb-item {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.07));
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--line-soft);
 }
 .gb-item:last-child {
   border-bottom: none;
@@ -293,15 +270,18 @@ onMounted(() => load())
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .gb-item__name {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
 }
 .gb-item__time {
-  font-size: 11px;
-  opacity: 0.4;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
 }
 .gb-item__del {
   margin-left: auto;
@@ -313,11 +293,11 @@ onMounted(() => load())
 }
 .gb-item__text {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.75;
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--text-2);
   white-space: pre-wrap;
   word-break: break-word;
-  opacity: 0.85;
 }
 
 .gb-more {

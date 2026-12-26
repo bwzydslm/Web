@@ -10,6 +10,7 @@
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
+import AppIcon from '../components/AppIcon.vue'
 import Lightbox from '../components/Lightbox.vue'
 import Api, { isConfigured } from '../lib/api'
 import { Store } from '../lib/store'
@@ -113,23 +114,17 @@ function loadLocalData() {
 async function refresh(append = false) {
   if (!append) {
     loading.value = true
-    setNotice('正在从云端加载…')
+    setNotice('加载中…')
   }
   try {
     await loadServer(append)
-    const limited = raw.value.length < total.value
-    setNotice(
-      '已连接后端 · 共 ' + total.value + ' 张' +
-        (limited ? '（当前显示 ' + raw.value.length + ' 张）' : ''),
-      'ok',
-    )
   } catch (e) {
     if (append) {
       setNotice('加载更多失败：' + e.message, 'warn')
       return
     }
     loadLocalData()
-    setNotice('后端未连接（' + e.message + '），当前显示浏览器本地数据', 'warn')
+    setNotice('加载失败，已显示本地内容', 'warn')
   } finally {
     loading.value = false
   }
@@ -167,14 +162,12 @@ const hasMore = computed(
 )
 
 const emptyTitle = computed(() =>
-  raw.value.length ? '没有符合条件的图片' : '图墙还是空的',
+  raw.value.length ? '没有符合条件的图片' : '暂无图片',
 )
 
 function subText(it) {
   const date = it.ts ? new Date(it.ts).toLocaleDateString('zh-CN') : ''
-  return (
-    [date, (it.tags || []).join(' · ')].filter(Boolean).join(' · ') || '未添加说明'
-  )
+  return [date, (it.tags || []).join(' · ')].filter(Boolean).join(' · ')
 }
 
 /* ---------------- 操作 ---------------- */
@@ -198,7 +191,7 @@ async function toggleFav(it) {
 }
 
 async function removeItem(it) {
-  if (!confirm('确定删除「' + it.name + '」吗？\nD1 记录和 R2 里的文件都会删掉，无法撤销。')) return
+  if (!confirm('确定删除「' + it.name + '」吗？删除后无法恢复。')) return
   try {
     await Api.remove(it.id)
     toast('已删除', 'success')
@@ -259,6 +252,17 @@ watch(
 
 <template>
   <div>
+    <header class="page-head">
+      <div class="page-head__main">
+        <div class="page-head__crumb">
+          <span class="page-head__badge"><AppIcon name="image" :size="13" /></span>
+          <span>/wall</span>
+        </div>
+        <h2 class="page-head__title">图墙</h2>
+      </div>
+      <span class="page-head__en">Gallery</span>
+    </header>
+
     <!-- 连接状态 -->
     <div v-if="noticeText" class="notice" :class="noticeKind ? 'notice--' + noticeKind : ''">
       {{ noticeText }}
@@ -286,7 +290,7 @@ watch(
 
     <!-- 搜索提示 -->
     <p v-if="q" class="muted" style="margin:-4px 0 14px">
-      正在搜索：<code>{{ q }}</code>（点「清除筛选」回到全部图片）
+      搜索：<code>{{ q }}</code>
     </p>
 
     <!-- 图片墙 -->
@@ -326,7 +330,7 @@ watch(
             <span v-if="it.visibility === 'private'" class="tag">私密</span>
             <span v-if="it.fav" class="tag tag--accent">★</span>
           </div>
-          <div class="wall__sub">{{ subText(it) }}</div>
+          <div v-if="subText(it)" class="wall__sub">{{ subText(it) }}</div>
         </div>
       </div>
 
@@ -345,14 +349,7 @@ watch(
     <!-- 空状态 -->
     <div v-if="!visibleItems.length && !loading" class="placeholder">
       <div class="placeholder__title">{{ emptyTitle }}</div>
-      <div v-if="raw.length">
-        试试清除筛选条件。当前筛选：<code>{{ filter }}</code>
-        <template v-if="q"> · 关键词：<code>{{ q }}</code></template>
-      </div>
-      <div v-else>
-        去「上传」页添加图片；或把你的图片放进 <code>/assets/img/</code>，再在
-        <code>WallView.vue</code> 的 <code>DEMO_ITEMS</code> 里登记。
-      </div>
+      <div v-if="raw.length">清除筛选后查看全部图片</div>
       <div style="margin-top:16px">
         <RouterLink class="btn btn--primary" to="/upload">开始上传</RouterLink>
       </div>

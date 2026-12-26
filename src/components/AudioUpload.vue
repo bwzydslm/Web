@@ -18,7 +18,7 @@ const ALBUMS = ['未分类', '日常', '风景', '截图', '其他', '音乐']
 
 const queue = ref([])
 const uploading = ref(false)
-const state = ref('等待中…')
+const state = ref('')
 const progress = ref(0)
 
 const name = ref('')
@@ -88,7 +88,7 @@ function removeAt(i) {
 function clearQueue() {
   if (uploading.value) return
   queue.value = []
-  state.value = '等待中…'
+  state.value = ''
   progress.value = 0
 }
 
@@ -113,7 +113,7 @@ async function startUpload() {
     return
   }
   if (!Api.isConfigured()) {
-    toast('还没配置后端口令，先去设置里填 SITE_TOKEN', 'error')
+    toast('未填写口令，请先到「设置」验证', 'error')
     return
   }
 
@@ -194,8 +194,7 @@ async function startUpload() {
             @drop.prevent="onDrop"
           >
             <div class="dropzone__ico">♫</div>
-            <div class="dropzone__title">把音频拖到这里，或点击选择文件</div>
-            <div class="dropzone__hint">音频不做压缩，原样存进 R2</div>
+            <div class="dropzone__title">把音频拖到这里</div>
             <input
               ref="fileInput"
               type="file"
@@ -211,9 +210,6 @@ async function startUpload() {
             <button class="btn btn--ghost" type="button" :disabled="uploading" @click="clearQueue">
               清空列表
             </button>
-            <span class="muted">
-              {{ queue.length ? '已选择 ' + queue.length + ' 个文件' : '未选择文件' }}
-            </span>
           </div>
         </div>
       </section>
@@ -221,15 +217,14 @@ async function startUpload() {
       <section class="card">
         <div class="card__head">
           <span class="card__title">音频队列</span>
-          <span class="card__hint">{{ queue.length }} 个文件</span>
+          <span v-if="queue.length" class="card__hint">{{ queue.length }} 个文件</span>
         </div>
         <div class="card__body card__body--flush">
           <div class="filelist">
             <div v-if="!queue.length" class="fileitem">
               <div class="fileitem__thumb"><AppIcon name="music" :size="18" /></div>
               <div class="fileitem__main">
-                <div class="fileitem__name muted">还没有选择文件</div>
-                <div class="fileitem__sub">选好音频后会出现在这里</div>
+                <div class="fileitem__name muted">未选择音频</div>
               </div>
             </div>
 
@@ -239,7 +234,7 @@ async function startUpload() {
                 <div class="fileitem__name">{{ it.file.name }}</div>
                 <div class="fileitem__sub">
                   {{ fmtTime(it.duration) }} · {{ fmtSize(it.file.size) }}
-                  <span v-if="it.error" style="color:#ff8a8a"> · {{ it.error }}</span>
+                  <span v-if="it.error" style="color:var(--danger)"> · {{ it.error }}</span>
                 </div>
                 <div v-if="it.status === 'uploading' || it.status === 'done'" class="progress">
                   <div class="progress__bar" :style="{ width: progress + '%' }" />
@@ -266,7 +261,7 @@ async function startUpload() {
         <button class="btn btn--primary" type="button" :disabled="uploading" @click="startUpload">
           {{ uploading ? '上传中…' : '开始上传' }}
         </button>
-        <span class="muted">{{ state }}</span>
+        <span v-if="state" class="muted">{{ state }}</span>
       </div>
     </div>
 
@@ -293,7 +288,7 @@ async function startUpload() {
           </label>
 
           <label class="field">
-            <span class="field__label">歌词（LRC 或纯文本，可选）</span>
+            <span class="field__label">歌词（可选）</span>
             <textarea
               v-model="lyrics"
               class="textarea"

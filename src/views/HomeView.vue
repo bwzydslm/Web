@@ -135,11 +135,6 @@ onMounted(load)
         <RouterLink class="btn btn--primary" to="/wall">去看图墙</RouterLink>
         <RouterLink class="btn" to="/upload">上传新图片</RouterLink>
       </div>
-      <div class="hero__meta">
-        <span><b>4</b>个页面</span>
-        <span><b>云端 + 本地</b>双模式存储</span>
-        <span>按 <kbd>Ctrl</kbd> + <kbd>B</kbd> 收起侧边栏</span>
-      </div>
     </section>
 
     <!-- ================= 概览 ================= -->
@@ -157,10 +152,7 @@ onMounted(load)
     <section class="grid grid--3 reveal" style="--d:.12s">
       <RouterLink v-for="q in home.quickLinks" :key="q.href" class="quick" :to="q.href">
         <span class="quick__ico"><AppIcon :name="q.icon" :size="18" /></span>
-        <span>
-          <span class="quick__label">{{ q.label }}</span><br>
-          <span class="quick__sub">{{ q.sub || '' }}</span>
-        </span>
+        <span class="quick__label">{{ q.label }}</span>
       </RouterLink>
     </section>
 
@@ -186,7 +178,7 @@ onMounted(load)
 
           <div v-else class="empty-mini">
             <div class="empty-mini__ico">🖼</div>
-            <div>{{ loading ? '正在加载…' : '还没有图片' }}</div>
+            <div>{{ loading ? '正在加载…' : '暂无图片' }}</div>
             <div style="margin-top:14px">
               <RouterLink class="btn btn--primary" to="/upload">上传第一张</RouterLink>
             </div>
@@ -206,7 +198,7 @@ onMounted(load)
           >
             编辑
           </button>
-          <span v-if="offline" class="card__hint" title="接口不可用，显示的是默认文案">离线</span>
+          <span v-if="offline" class="card__hint">离线</span>
         </div>
 
         <div class="card__body">
@@ -241,26 +233,29 @@ onMounted(load)
 .recent-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 .recent-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px;
-  border-radius: 10px;
+  padding: 7px 8px;
+  margin: 0 -8px;
+  border-radius: var(--radius-sm);
   text-decoration: none;
   color: inherit;
-  transition: background 0.15s ease-out;
+  transition: background-color 0.16s ease-out;
 }
 .recent-item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--accent-soft);
 }
 .recent-item img {
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-soft);
+  background: var(--card-2);
   flex: 0 0 auto;
 }
 .recent-item__meta {
@@ -269,27 +264,34 @@ onMounted(load)
   min-width: 0;
 }
 .recent-item__name {
-  font-size: 12.5px;
+  font-size: 13px;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .recent-item__size {
-  font-size: 11px;
-  opacity: 0.55;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  margin-top: 1px;
 }
 .notice-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 10px;
+  margin-top: 14px;
 }
 .notice-tag {
-  font-size: 11px;
-  padding: 2px 8px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-  opacity: 0.7;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text-2);
 }
 .notice-editor {
   display: flex;
@@ -299,13 +301,31 @@ onMounted(load)
 .notice-input {
   width: 100%;
   font: inherit;
-  font-size: 12.5px;
-  padding: 7px 9px;
-  border-radius: 8px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
-  background: rgba(0, 0, 0, 0.25);
-  color: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 9px 11px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--text);
+  outline: 0;
   resize: vertical;
+  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
+}
+.notice-input::placeholder {
+  color: var(--muted);
+}
+.notice-input:focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.card__body > .muted {
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.9;
+}
+.card__body > .muted + .muted {
+  margin-top: 8px;
 }
 .notice-editor__actions {
   display: flex;

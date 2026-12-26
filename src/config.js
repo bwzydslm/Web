@@ -2,7 +2,7 @@
  *  config.js —— 全站配置（原 site.config.js 的对象部分）
  *
  *  改站名 / 导航 / 页脚 / 主题，基本只动这个文件。
- *  ⚠ 首帧初始化（防闪烁）不在这里，在 public/assets/js/boot-theme.js。
+ *  ⚠ 首帧初始化（防闪烁）不在这里，在 src/boot-theme.js（构建时内联）。
  *    如果你把 theme.defaultMode 改成固定值，记得同步改那边。
  * ==========================================================================*/
 
@@ -26,12 +26,12 @@ export default {
 
   /* ---------- 左侧导航 ---------- */
   nav: [
-    { id: 'home',     label: '首页',   en: 'HOME',     icon: 'home',     to: '/',         title: '首页',   desc: '欢迎回来' },
-    { id: 'wall',     label: '图墙',   en: 'GALLERY',  icon: 'image',    to: '/wall',     title: '图墙',   desc: '所有图片都在这里' },
-    { id: 'music',    label: '音乐',   en: 'MUSIC',    icon: 'music',    to: '/music',    title: '音乐',   desc: '我的歌单' },
-    { id: 'guestbook', label: '留言板', en: 'GUESTBOOK', icon: 'message', to: '/guestbook', title: '留言板', desc: '留下点什么' },
-    { id: 'upload',   label: '上传',   en: 'UPLOAD',   icon: 'upload',   to: '/upload',   title: '上传',   desc: '把新图片放进图墙' },
-    { id: 'settings', label: '设置',   en: 'SETTINGS', icon: 'settings', to: '/settings', title: '设置',   desc: '按你的习惯调整一切' },
+    { id: 'home',      label: '首页',   en: 'HOME',      icon: 'home',     to: '/' },
+    { id: 'wall',      label: '图墙',   en: 'GALLERY',   icon: 'image',    to: '/wall' },
+    { id: 'music',     label: '音乐',   en: 'MUSIC',     icon: 'music',    to: '/music' },
+    { id: 'guestbook', label: '留言板', en: 'GUESTBOOK', icon: 'message',  to: '/guestbook' },
+    { id: 'upload',    label: '上传',   en: 'UPLOAD',    icon: 'upload',   to: '/upload' },
+    { id: 'settings',  label: '设置',   en: 'SETTINGS',  icon: 'settings', to: '/settings' },
   ],
 
   /* ---------- 顶栏右侧按钮 ----------
@@ -67,9 +67,9 @@ export default {
 
   /* ---------- 主题 ---------- */
   theme: {
-    accent: '#a78bfa',
-    accent2: '#7c5cf0',
-    defaultMode: 'auto',      // 'dark' | 'light' | 'auto'
+    accent: '#22211e',        // 石墨墨黑（默认）
+    accent2: '#46443e',
+    defaultMode: 'light',     // 仅 'light' | 'eyecare'
     defaultCollapsed: false,
   },
 
@@ -90,12 +90,12 @@ export default {
     ],
     editable: true,       // true | 'owner' | false
     notice: {
-      title: '随手记 / 公告',
+      title: '随手记',
       lines: [
-        '这是一个留白的卡片。你可以把它改成「关于我」「近况」「正在做的事」……',
-        '配好 D1 之后，直接点右上角「编辑」就能在线改这段文字。',
+        '欢迎来串门，随便看看。',
+        '图片和歌都在这里，慢慢逛。',
       ],
-      tags: ['标签示例', '相册', '日常'],
+      tags: ['日常', '音乐', '照片'],
     },
   },
 }

@@ -41,7 +41,7 @@ const cover = computed(() => {
 })
 
 const sub = computed(() => {
-  if (!hasTrack.value) return music.loading ? '载入中…' : '点播放开始'
+  if (!hasTrack.value) return music.loading ? '载入中…' : ''
   return currentTrack.value.artist || '未知歌手'
 })
 
@@ -68,7 +68,7 @@ function onSeek(sec) {
 
       <div class="mini-card__meta sp__meta">
         <div class="mini-card__title">{{ title }}</div>
-        <div class="mini-card__sub">{{ sub }}</div>
+        <div v-if="sub" class="mini-card__sub">{{ sub }}</div>
       </div>
     </div>
 
@@ -85,7 +85,7 @@ function onSeek(sec) {
       <button
         class="sp__btn sp__btn--mode"
         type="button"
-        :title="modeMeta.label + '（点击切换）'"
+        :title="modeMeta.label"
         @click="setMode('cycle')"
       >
         <AppIcon :name="modeMeta.icon" :size="12" />
@@ -120,14 +120,25 @@ function onSeek(sec) {
 
 .sp__mini {
   display: none;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--accent-line, rgba(167, 139, 250, 0.38));
-  background: var(--accent-soft, rgba(167, 139, 250, 0.16));
-  color: var(--accent, #a78bfa);
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
   cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+.sp__mini:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg);
+}
+.sp__mini:active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .sp__row {
@@ -161,37 +172,57 @@ function onSeek(sec) {
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
-  background: transparent;
-  color: inherit;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text-2);
   line-height: 1;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 }
 .sp__btn:hover {
-  border-color: var(--accent, #a78bfa);
-  color: var(--accent, #a78bfa);
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg);
+}
+.sp__btn:active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .sp__btn--main {
   width: 30px;
   height: 30px;
-  border-color: var(--accent, #a78bfa);
-  color: var(--accent, #a78bfa);
-  background: var(--accent-soft, rgba(167, 139, 250, 0.16));
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg);
 }
-/* 模式键：无边框，弱化处理，避免和下排三个主控抢注意力 */
+.sp__btn--main:hover {
+  border-color: var(--accent);
+  color: var(--bg);
+  background: var(--accent);
+}
+.sp__btn--main:active {
+  border-color: var(--accent-2);
+  color: var(--bg);
+  background: var(--accent-2);
+}
+/* 模式键：用更浅的细线弱化，避免和主控抢注意力 */
 .sp__btn--mode {
-  border-color: transparent;
-  color: var(--muted, #8c8c97);
+  border-color: var(--line-soft);
+  color: var(--muted);
   margin-left: auto;
 }
 .sp__btn--mode:hover {
-  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg);
 }
 .sp__time {
-  font-size: 10px;
-  opacity: 0.45;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
