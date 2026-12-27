@@ -664,6 +664,14 @@ function onWheel(e) {
 
 /* ---------------- 窄屏 ---------------- */
 @media (max-width: 900px) {
+  /* 触控热区：手机端把控制键放大，桌面端尺寸不变 */
+  .np__icon { width: 38px; height: 38px; }
+  .np__icon--nav { width: 44px; height: 44px; }
+  .np__icon--vol { width: 34px; height: 34px; }
+  .np__play { width: 52px; height: 52px; }
+  .np__mode { min-height: 38px; }
+  .np__seg-btn { min-height: 30px; padding: 6px 12px; font-size: 12px; }
+
   .np__hero {
     min-height: 0;
   }
@@ -702,5 +710,15 @@ function onWheel(e) {
   .np__bar-cell--main {
     gap: 12px;
   }
+}
+
+/* 小屏（≤400px）：控制条再收一点间距，放大后的按键仍不挤爆一行 */
+@media (max-width: 400px) {
+  .np__bar { gap: 6px; }
+  .np__bar-cell--main { gap: 8px; }
+  .np__icon--nav { width: 42px; height: 42px; }
+  .np__play { width: 50px; height: 50px; }
+  .np__icon--vol { width: 32px; height: 32px; }
+  .np__mode { min-width: 32px; padding: 6px 8px; justify-content: center; }
 }
 </style>

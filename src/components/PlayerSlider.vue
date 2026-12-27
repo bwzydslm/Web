@@ -281,4 +281,16 @@ defineExpose({ dragging })
 .ps--disabled .ps__thumb {
   display: none;
 }
+
+/* 触控热区：手机端用透明伪元素把细轨道上下各扩 14px、左右各扩 4px（视觉/布局都不变） */
+@media (max-width: 900px) {
+  .ps__track::before {
+    content: '';
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    top: -14px;
+    bottom: -14px;
+  }
+}
 </style>

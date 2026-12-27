@@ -359,6 +359,8 @@ function isCurrent(t, i) {
   flex: 1 1 auto;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
   min-height: 160px;
@@ -581,5 +583,11 @@ function isCurrent(t, i) {
   .mp-strip__actions {
     width: 100%;
   }
+}
+
+/* 触控热区：手机端搜索框/清除键加大（输入框 16px 防 iOS 自动放大见 style.css） */
+@media (max-width: 900px) {
+  .mp-search__input { height: 42px; }
+  .mp-search__clear { width: 28px; height: 28px; right: 7px; font-size: 14px; }
 }
 </style>

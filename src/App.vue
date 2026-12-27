@@ -17,6 +17,7 @@ import { applyAccent, applyMode, themePref } from './lib/theme'
 import { useSetting } from './lib/prefs'
 import { loadPlaylist } from './lib/music'
 import { navigating, prefetchRoutes } from './router'
+import { closeDrawer, drawerOpen, installDrawerGesture } from './lib/drawer'
 
 const route = useRoute()
 
@@ -37,10 +38,6 @@ const lockedLabel = computed(() => {
   return item ? item.label : '这个功能'
 })
 
-function closeDrawer() {
-  document.body.classList.remove('drawer-open')
-}
-
 function onKeydown(e) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
     e.preventDefault()
@@ -53,6 +50,8 @@ function backToTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+let uninstallDrawerGesture = null
+
 onMounted(() => {
   applyAccent()
   applyMode(themePref.value)
@@ -64,14 +63,24 @@ onMounted(() => {
   prefetchRoutes()
 
   document.addEventListener('keydown', onKeydown)
+  uninstallDrawerGesture = installDrawerGesture()
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
+  if (uninstallDrawerGesture) uninstallDrawerGesture()
 })
 
 /* 主题偏好变了立即应用 */
 watch(themePref, (v) => applyMode(v))
+
+/* 手机端抽屉：点了导航项（路由变化）后自动收起，不用再点一次遮罩 */
+watch(
+  () => route.fullPath,
+  () => {
+    if (drawerOpen.value) closeDrawer()
+  },
+)
 </script>
 
 <template>

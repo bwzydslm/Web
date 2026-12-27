@@ -147,6 +147,26 @@ code, kbd { font-family: var(--mono); }
 
 .ico { flex: none; }
 
+/* ----------------------------------------------------------------- 触控基础
+ * 手机端点按：去掉系统灰色点按高亮，交互控件不等双击缩放，按下不误选文字。
+ * （方案 D；桌面端的 :hover 等样式不受影响。细轨道/密集控件的热区见各组件与移动端块）
+ */
+html { -webkit-tap-highlight-color: transparent; }
+a, button, label, summary, select, input[type='checkbox'], input[type='radio'] { touch-action: manipulation; }
+button, .btn, .icon-btn, .seg, .nav-item, .mp-row, .tag, .brand {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+img { -webkit-user-drag: none; }
+
+/* 列表类控件补上按压态（沿用现有颜色反馈，不做缩放） */
+.nav-item:active { background: var(--accent-soft); color: var(--accent); }
+.mp-row:active { background: var(--accent-soft); color: var(--text); }
+.quick:active { background: var(--accent-soft); }
+.recent-item:active { background: var(--accent-soft); }
+.np__seg-btn:active { color: var(--accent); }
+
 /* ----------------------------------------------------------------- 布局 */
 .layout {
   position: relative;
@@ -1277,15 +1297,32 @@ html.sidebar-collapsed .nav-item__lock { display: none; }
   .sidebar {
     position: fixed; left: 0; top: 0;
     height: 100vh;
-    transform: translateX(-102%);
+    height: 100dvh;
+    /* 0 = 收起，1 = 展开；拖动时由 lib/drawer.js 实时写 body 上的 --drawer-p */
+    transform: translateX(calc(-102% + 102% * var(--drawer-p, 0)));
     transition: transform 0.26s var(--ease);
     box-shadow: var(--shadow-hover);
     width: var(--sidebar-w) !important;
-    padding-left: 14px; padding-right: 14px;
+    padding-top: calc(14px + env(safe-area-inset-top, 0px));
+    padding-right: 14px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
+    overscroll-behavior: contain;
   }
-  body.drawer-open .sidebar { transform: translateX(0); }
-  body.drawer-open .sidebar-backdrop { opacity: 1; visibility: visible; }
-  body.drawer-open { overflow: hidden; }
+  body.drawer-open { --drawer-p: 1; overflow: hidden; }
+  body.drawer-dragging { overflow: hidden; }
+  body.drawer-dragging .sidebar { transition: none; }
+
+  /* 遮罩透明度跟着抽屉进度走；收起时仍用 opacity 过渡淡出 */
+  .sidebar-backdrop {
+    opacity: var(--drawer-p, 0);
+    visibility: visible;
+    pointer-events: none;
+    transition: opacity 0.22s var(--ease);
+  }
+  body.drawer-dragging .sidebar-backdrop { transition: none; }
+  body.drawer-open .sidebar-backdrop,
+  body.drawer-dragging .sidebar-backdrop { pointer-events: auto; }
 
   /* 抽屉里一律按「展开」的样子显示，不受桌面端收起状态影响 */
   html.sidebar-collapsed .sidebar { width: var(--sidebar-w) !important; }
@@ -1303,19 +1340,65 @@ html.sidebar-collapsed .nav-item__lock { display: none; }
   html.sidebar-collapsed .mini-card { justify-content: flex-start; padding: 10px; }
 
   .topbar > .topbar__burger { display: grid; }
-  .topbar { padding: 10px 16px; min-height: 64px; gap: 10px; }
-  .content { padding: 20px 16px 40px; }
-  .footer { padding: 16px 16px 22px; }
-  .search { min-width: 0; width: 42px; padding: 0 12px; }
-  .search input { display: none; }
-  .search:focus-within { width: 190px; }
-  .search:focus-within input { display: block; }
+  .topbar {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
+    min-height: 64px; gap: 10px;
+  }
+  .content {
+    padding: 20px max(16px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  }
+  .footer {
+    padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(22px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  }
+  .search { min-width: 0; width: 42px; height: 42px; padding: 0 12px; }
+  /* 手机端搜索：收起时只露出图标，但输入框必须是「可聚焦」的（不能用 display:none，
+     否则点 label 根本聚焦不到它，:focus-within 永远不触发）。点图标后整条搜索框
+     绝对定位覆盖标题区展开，不挤占顶栏宽度。 */
+  .search input {
+    display: block;
+    flex: 0 0 0;
+    width: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .search:focus-within {
+    position: absolute;
+    left: 68px;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    top: 50%;
+    transform: translateY(-50%);
+    width: auto;
+    min-width: 0;
+    z-index: 3;
+    background: var(--card);
+    box-shadow: var(--shadow-hover);
+  }
+  .search:focus-within input {
+    flex: 1 1 auto;
+    width: auto;
+    opacity: 1;
+    pointer-events: auto;
+  }
   .wall { column-count: 2; }
   .row { flex-direction: column; align-items: flex-start; gap: 12px; }
   .row__ctrl { flex: none; flex-wrap: wrap; justify-content: flex-start; }
   .hero { padding: 38px 30px 28px; }
   .hero::before { left: 30px; top: 24px; }
   .page-head { margin-top: 0; padding-bottom: 16px; }
+
+  /* ---------- 触控热区（方案 D）：仅手机端放大紧凑控件，桌面端尺寸不变 ---------- */
+  .btn { height: 42px; }
+  .btn--sm { height: 36px; padding: 0 16px; }
+  .icon-btn { width: 42px; height: 42px; }
+  .icon-btn--sm { width: 38px; height: 38px; }
+  .sidebar__collapse { width: 38px !important; height: 38px !important; }
+  .sidebar__tools .icon-btn { width: 42px; height: 42px; }
+  .seg button { min-height: 36px; padding: 8px 16px; }
+  .nav-item { min-height: 44px; }
+  .switch { width: 48px; height: 28px; }
+  .switch__track::after { width: 22px; height: 22px; }
+  .fab { right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .toast-host { right: max(24px, env(safe-area-inset-right, 0px)); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
 }
 
 @media (max-width: 620px) {
@@ -1330,8 +1413,21 @@ html.sidebar-collapsed .nav-item__lock { display: none; }
   .row { padding: 15px 18px; }
   .fileitem { padding: 12px 18px; }
   .footer { flex-direction: column; align-items: flex-start; }
-  .toast-host { right: 16px; bottom: 16px; left: 16px; }
+  .toast-host {
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    left: max(16px, env(safe-area-inset-left, 0px));
+  }
   .toast { max-width: none; }
+}
+
+/* iOS Safari：聚焦 font-size < 16px 的输入框会自动放大整页 → 触屏设备统一 16px（桌面不受影响） */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not([type='file']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 
 /* 打印：藏掉侧边栏、顶栏、页脚与浮层，方便导出 */

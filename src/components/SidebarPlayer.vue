@@ -240,4 +240,11 @@ html.sidebar-collapsed .sp__seek {
 html.sidebar-collapsed .sp__mini {
   display: grid;
 }
+
+/* 触控热区：手机端侧栏播放器按钮放大（只动手机，桌面保持原尺寸） */
+@media (max-width: 900px) {
+  .sp__btn { width: 34px; height: 34px; }
+  .sp__btn--main { width: 38px; height: 38px; }
+  .sp__mini { width: 40px; height: 40px; }
+}
 </style>

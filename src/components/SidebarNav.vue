@@ -7,6 +7,7 @@ import AppIcon from './AppIcon.vue'
 import SidebarPlayer from './SidebarPlayer.vue'
 import { Store } from '../lib/store'
 import { activeTheme, toggleTheme } from '../lib/theme'
+import { closeDrawer, drawerOpen, isMobile } from '../lib/drawer'
 
 const route = useRoute()
 
@@ -21,8 +22,8 @@ function isFeatureOff(id) {
 }
 
 function collapse() {
-  if (window.matchMedia('(max-width: 900px)').matches) {
-    document.body.classList.remove('drawer-open')
+  if (isMobile.value) {
+    closeDrawer()
     return
   }
   const next = !document.documentElement.classList.contains('sidebar-collapsed')
@@ -32,7 +33,12 @@ function collapse() {
 </script>
 
 <template>
-  <aside class="sidebar" id="sidebar">
+  <aside
+    class="sidebar"
+    id="sidebar"
+    :aria-hidden="isMobile && !drawerOpen ? 'true' : undefined"
+    :inert="isMobile && !drawerOpen ? true : undefined"
+  >
     <div class="sidebar__head">
       <RouterLink class="brand" :to="brand.homeUrl">
         <img v-if="brand.logoImage" class="brand__img" :src="brand.logoImage" alt="logo">
@@ -46,7 +52,7 @@ function collapse() {
       <button
         class="icon-btn sidebar__collapse"
         type="button"
-        title="收起 / 展开侧边栏"
+        :title="isMobile ? '关闭菜单' : '收起 / 展开侧边栏'"
         @click="collapse"
       >
         <AppIcon name="panel" :size="17" />

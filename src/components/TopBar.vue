@@ -6,6 +6,7 @@ import config from '../config'
 import AppIcon from './AppIcon.vue'
 import { Store } from '../lib/store'
 import { activeTheme, toggleTheme } from '../lib/theme'
+import { drawerOpen, isMobile, toggleDrawer } from '../lib/drawer'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,8 +15,8 @@ const keyword = ref('')
 const title = computed(() => route.meta.title || config.brand.name)
 
 function toggleSidebar() {
-  if (window.matchMedia('(max-width: 900px)').matches) {
-    document.body.classList.toggle('drawer-open')
+  if (isMobile.value) {
+    toggleDrawer()
     return
   }
   const next = !document.documentElement.classList.contains('sidebar-collapsed')
@@ -27,12 +28,22 @@ function onSearch() {
   const q = keyword.value.trim()
   if (!q) return
   router.push({ path: '/wall', query: { q } })
+  /* 手机端搜索框是聚焦时浮层展开的，回车后主动失焦让它收起 */
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 </script>
 
 <template>
   <header class="topbar" id="topbar">
-    <button class="icon-btn topbar__burger" type="button" title="菜单" @click="toggleSidebar">
+    <button
+      class="icon-btn topbar__burger"
+      type="button"
+      title="菜单"
+      aria-label="菜单"
+      aria-controls="sidebar"
+      :aria-expanded="drawerOpen ? 'true' : 'false'"
+      @click="toggleSidebar"
+    >
       <AppIcon name="menu" :size="18" />
     </button>
 
@@ -97,7 +108,7 @@ function onSearch() {
 
 @media (max-width: 760px) {
   .topbar__theme {
-    width: 38px;
+    width: 42px;
     padding: 0;
   }
   .topbar__theme span {
