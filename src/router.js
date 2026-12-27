@@ -81,31 +81,3 @@ router.onError(() => {
 })
 
 export default router
-
-/* ============================================================================
- *  prefetchRoutes —— 空闲时把各路由的 chunk 提前拉下来
- *
- *  为什么要这个：这台部署的线路延迟很高（实测单个 10KB chunk 要 8 秒），
- *  第一次点「图墙」会卡住，因为那次才现拉 chunk。
- *  首屏渲染完就空闲加载，等用户真去点时多半已在缓存里。
- * ==========================================================================*/
-
-export function prefetchRoutes() {
-  const run = () => {
-    routes.forEach((r) => {
-      if (typeof r.component === 'function') {
-        Promise.resolve()
-          .then(() => r.component())
-          .catch(() => {
-            /* 预取失败无所谓，真去点时还会再拉一次 */
-          })
-      }
-    })
-  }
-
-  if ('requestIdleCallback' in window) {
-    window.requestIdleCallback(run, { timeout: 3000 })
-  } else {
-    setTimeout(run, 1500)
-  }
-}

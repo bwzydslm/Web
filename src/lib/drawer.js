@@ -2,7 +2,9 @@
  *  drawer.js —— 手机端侧栏抽屉状态 + 跟手滑动手势（方案 A2）
  *
  *  只有 ≤900px 才使用抽屉：
- *    · 右滑：从屏幕左缘热区起手，向右拖动，抽屉跟手展开
+ *    · 右滑打开：从左缘 32px 热区起手，或页面内容区任意位置向右拖动
+ *     （内容区起手要避开按钮/链接/滑条/输入框——系统返回手势会吃掉屏幕最左缘，
+ *       所以不能只依赖边缘热区；小米/Android 手势导航下从内容区右滑更可靠）
  *    · 左滑：抽屉打开后，在抽屉或遮罩上向左拖动收起
  *    · 松手：拖过 35% 或甩动速度够快 → 吸附到对应状态；否则弹回
  *
@@ -16,12 +18,14 @@
 import { ref } from 'vue'
 
 const QUERY = '(max-width: 900px)'
-const EDGE_ZONE = 32        // 左缘热区宽度（px）
+const EDGE_ZONE = 32        // 左缘热区宽度（px）：这里起手允许落在按钮/链接上
 const SLOP = 6              // 起手位移（px）超过它才判方向
-const HORIZONTAL_BIAS = 1.5 // |dx| 必须大于 |dy| * 1.5 才算横向
+const HORIZONTAL_BIAS = 1.3 // |dx| 必须大于 |dy| * 1.3 才算横向（容忍拇指斜滑）
+const VERTICAL_GIVE_UP = 12 // 纵向位移超过它且纵向占优 → 认为在滚页面，放弃手势
 const SNAP_DISTANCE = 0.35  // 拖过 35% 就吸附
 const SNAP_VELOCITY = 0.35  // 甩动速度（px/ms）
-const IGNORE_SELECTOR = 'input, textarea, select, [contenteditable="true"], .ps, [data-gesture-ignore]'
+const HARD_IGNORE = 'input, textarea, select, [contenteditable="true"], .ps, [data-gesture-ignore]'
+const TAPPABLE = 'a, button, label, summary, .switch, [role="button"], [role="slider"], [role="link"]'
 
 const mql = typeof window !== 'undefined' ? window.matchMedia(QUERY) : null
 
@@ -143,11 +147,15 @@ export function installDrawerGesture() {
     }
     if (document.querySelector('.lightbox.is-open')) return
     const target = e.target
-    if (target && typeof target.closest === 'function' && target.closest(IGNORE_SELECTOR)) return
+    const closest = (sel) => target && typeof target.closest === 'function' && target.closest(sel)
+    if (closest(HARD_IGNORE)) return
 
     const t = e.touches[0]
     opening = !drawerOpen.value
-    if (opening && t.clientX > EDGE_ZONE) return
+    /* 关闭手势：任意位置起手（除排除区）。
+       打开手势：左缘热区内任意元素都可以起手；内容区里只接受非可点控件起手，
+       免得和按钮/链接点击、滑条拖拽打架。 */
+    if (opening && t.clientX > EDGE_ZONE && closest(TAPPABLE)) return
 
     const sidebar = document.querySelector('.sidebar')
     const width = sidebar ? sidebar.offsetWidth : 252
@@ -173,13 +181,18 @@ export function installDrawerGesture() {
     const dy = t.clientY - startY
 
     if (!engaged) {
+      /* 起手阶段别一见纵向分量就放弃：真手指斜着滑很常见。
+         等横向明显占优才算手势；一旦纵向明确占优（在滚页面）或方向明显相反，立刻退出。 */
+      if (Math.abs(dy) > VERTICAL_GIVE_UP && Math.abs(dy) > Math.abs(dx)) {
+        abandon() // 纵向滚动：交还给浏览器
+        return
+      }
+      if (opening && dx < -VERTICAL_GIVE_UP) { abandon(); return }
+      if (!opening && dx > VERTICAL_GIVE_UP) { abandon(); return }
       if (Math.hypot(dx, dy) < SLOP) return
       const horizontal = Math.abs(dx) > Math.abs(dy) * HORIZONTAL_BIAS
       const forward = opening ? dx > 0 : dx < 0
-      if (!horizontal || !forward) {
-        abandon() // 纵向滚动 / 方向不对：交还给浏览器
-        return
-      }
+      if (!horizontal || !forward) return
       engaged = true
       document.body.classList.add('drawer-dragging')
     }

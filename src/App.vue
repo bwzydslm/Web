@@ -16,7 +16,7 @@ import config from './config'
 import { applyAccent, applyMode, themePref } from './lib/theme'
 import { useSetting } from './lib/prefs'
 import { loadPlaylist } from './lib/music'
-import { navigating, prefetchRoutes } from './router'
+import { navigating } from './router'
 import { closeDrawer, drawerOpen, installDrawerGesture } from './lib/drawer'
 
 const route = useRoute()
@@ -58,9 +58,6 @@ onMounted(() => {
 
   /* 侧栏播放器在任何页面都要有数据，所以在壳层就把歌单拉起来 */
   loadPlaylist()
-
-  /* 首屏渲染完之后空闲预取其它路由的 chunk，减少第一次切页的等待 */
-  prefetchRoutes()
 
   document.addEventListener('keydown', onKeydown)
   uninstallDrawerGesture = installDrawerGesture()
