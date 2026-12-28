@@ -42,7 +42,7 @@ const noticeKind = ref('')
 
 const showMeta = computed(() => Store.get('wall.showMeta', true))
 
-const lb = ref({ open: false, src: '', caption: '' })
+const lb = ref({ open: false, index: 0, items: [] })
 
 /* ---------------- 数据映射 ---------------- */
 function fromLocal() {
@@ -77,6 +77,8 @@ function fromServer(items) {
     fav: !!it.fav,
     visibility: it.visibility || 'public',
     size: it.size || 0,
+    width: it.width || 0,
+    height: it.height || 0,
     server: true,
   }))
 }
@@ -210,8 +212,18 @@ function clearFilter() {
   refresh()
 }
 
-function openLightbox(it) {
-  lb.value = { open: true, src: it.src, caption: it.name }
+function openLightbox(idx, ev) {
+  const wallEl = ev && ev.currentTarget && ev.currentTarget.closest('.wall')
+  const thumbs = wallEl ? Array.from(wallEl.querySelectorAll('.wall__thumb')) : []
+  const items = visibleItems.value.map((it, i) => ({
+    src: it.src,
+    w: it.width || 0,
+    h: it.height || 0,
+    caption: it.name,
+    sub: subText(it),
+    element: thumbs[i] || null,
+  }))
+  lb.value = { open: true, index: idx, items }
 }
 
 /* ---------------- 列数自适应 ---------------- */
@@ -294,10 +306,10 @@ watch(
     <!-- 图片墙 -->
     <section class="wall">
       <div
-        v-for="it in visibleItems"
+        v-for="(it, idx) in visibleItems"
         :key="it.id || it.src"
         class="wall__item"
-        @click="openLightbox(it)"
+        @click="openLightbox(idx, $event)"
       >
         <div v-if="it.server && canWrite" class="wall__actions">
           <button
@@ -355,8 +367,8 @@ watch(
 
     <Lightbox
       :open="lb.open"
-      :src="lb.src"
-      :caption="lb.caption"
+      :items="lb.items"
+      :index="lb.index"
       @close="lb.open = false"
     />
   </div>

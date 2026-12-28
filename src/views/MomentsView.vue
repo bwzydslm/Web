@@ -7,6 +7,7 @@
  * ==========================================================================*/
 
 import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import Api, { isConfigured } from '../lib/api'
 import { toast } from '../lib/toast'
@@ -150,7 +151,10 @@ async function removeItem(id) {
   }
 }
 
-onMounted(() => load(false))
+onMounted(() => {
+  Api.refreshAuth()
+  load(false)
+})
 </script>
 
 <template>
@@ -163,7 +167,10 @@ onMounted(() => load(false))
         </div>
         <h2 class="page-head__title">碎碎念</h2>
       </div>
-      <span class="page-head__en">Moments</span>
+      <div class="page-head__right">
+        <RouterLink v-if="!canWrite" class="btn btn--sm" to="/settings">登录后发布</RouterLink>
+        <span class="page-head__en">Moments</span>
+      </div>
     </header>
 
     <!-- 登录态顶部发布框 -->
@@ -286,6 +293,12 @@ onMounted(() => load(false))
 .moments-wrap {
   max-width: 780px;
   margin: 0 auto;
+}
+
+.page-head__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .composer {

@@ -145,7 +145,7 @@ export function installDrawerGesture() {
       else abandon()
       return
     }
-    if (document.querySelector('.lightbox.is-open')) return
+    if (document.querySelector('.lightbox.is-open, .pswp--open')) return
     const target = e.target
     const closest = (sel) => target && typeof target.closest === 'function' && target.closest(sel)
     if (closest(HARD_IGNORE)) return

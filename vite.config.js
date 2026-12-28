@@ -105,6 +105,12 @@ export default defineConfig({
         target: 'https://amoyba.pages.dev',
         changeOrigin: true,
         secure: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            if (proxyReq.getHeader('origin')) proxyReq.setHeader('origin', 'https://amoyba.pages.dev')
+            if (proxyReq.getHeader('referer')) proxyReq.setHeader('referer', 'https://amoyba.pages.dev/')
+          })
+        },
       },
       /* 网易云本地中转（server/netease-proxy.mjs）。
          前端一律按 /ne/xxx 调，这样开发和线上是同一套代码路径；
