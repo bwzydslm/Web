@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "documents": [
+    {
+      "id": "a4780d40-f0de-433c-874f-6637d746fb24",
+      "title": "Amoyba 个人站 Web 前端 UI 重构：已确认方向与交接要点",
+      "description": "记录 Amoyba 小屋前端 UI 重构的已确认定位、视觉方向、保留范围、待确认问题和 Antigravity 交接草案；当前仅讨论，尚未实施。",
+      "status": "active",
+      "filename": "amoyba-web-ui-a4780d40.md",
+      "relativePath": "documents/active/amoyba-web-ui-a4780d40.md",
+      "sourcePaths": [
+        "README.md",
+        "HANDOFF.md",
+        "src/style.css",
+        "src/config.js",
+        "src/components/NowPlaying.vue",
+        "src/views/MusicView.vue"
+      ],
+      "sessionIds": [
+        "mnemon-review-v1-7b4643d5-8b2e-4623-8348-de5ca435df7b"
+      ],
+      "createdAt": "2026-12-26T13:36:04.449Z",
+      "updatedAt": "2026-12-26T13:36:04.449Z",
+      "lastAccessedAt": "2026-12-26T13:56:55.704Z",
+      "revision": 1,
+      "contentHash": "d94abdf2bafa43a09ca98ab72d6063154cf05f062e7a66c40330d26d8bfbc6e8",
+      "sizeBytes": 3836,
+      "memoryBodyIds": []
+    },
+    {
+      "id": "6acd08df-b04e-4d4f-8bf1-283150d0c9d6",
+      "title": "Amoyba 前端 UI 重构：最终确认方向与交接（2026-12-26）",
+      "description": "Amoyba 小屋 UI 重构的最终用户决定：米白实色、灰黑强调、浅色/护眼黄滤镜、MiSans+小米兰亭，保留功能架构；含 HANDOFF §12 交接入口、未决项与约束。纠正早先含玻璃质感的草案记录 a4780d40。",
+      "status": "active",
+      "filename": "amoyba-ui-2026-12-26-6acd08df.md",
+      "relativePath": "documents/active/amoyba-ui-2026-12-26-6acd08df.md",
+      "sourcePaths": [
+        "HANDOFF.md",
+        "README.md",
+        "src/style.css",
+        "src/components/NowPlaying.vue",
+        "ne-relay/functions/_lib/ratelimit.js"
+      ],
+      "sessionIds": [
+        "mnemon-review-v1-731b45fb-371a-4af9-87d8-f07ba30ed582"
+      ],
+      "createdAt": "2026-12-26T13:57:12.326Z",
+      "updatedAt": "2026-12-26T13:57:12.326Z",
+      "lastAccessedAt": "2026-12-26T13:57:12.326Z",
+      "revision": 1,
+      "contentHash": "fa2a52f3b8f18220550f5a04f118e55668bad0c505f9ff2e82680b4af4eb016b",
+      "sizeBytes": 6378,
+      "memoryBodyIds": []
+    }
+  ]
+}

@@ -11,7 +11,7 @@ export default {
   brand: {
     name: 'Amoyba的小屋',
     subtitle: '(╹ڡ╹ )',
-    logo: '♾️',
+    logo: '🍟',
     logoImage: '',
     homeUrl: '/',
   },
@@ -78,16 +78,10 @@ export default {
     heroTitle: 'o((>ω< ))o',
     heroText:
       '泥嚎 ( •̀ ω •́ )y 祝你今天生活愉快',
-    stats: [
-      { label: '图片总数', value: '0', unit: '张' },
-      { label: '占用空间', value: '0', unit: 'MB' },
-      { label: '最近更新', value: '—', unit: '' },
-    ],
-    quickLinks: [
-      { label: '去看图墙', href: '/wall', icon: 'image' },
-      { label: '上传新图片', href: '/upload', icon: 'upload' },
-      { label: '调整设置', href: '/settings', icon: 'settings' },
-    ],
+    tags: ['日常', '摄影', '音乐'],
+    /* 可选固定封面（如 '/assets/img/cover.jpg'）；留空则自动展示图墙最新一张 */
+    coverImage: '',
+    coverCaption: '',
     editable: true,       // true | 'owner' | false
     notice: {
       title: '随手记',

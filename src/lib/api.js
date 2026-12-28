@@ -85,8 +85,22 @@ async function req(path, opts = {}) {
   return data
 }
 
-export function upload(files, meta, onProgress) {
+export function upload(files, meta, onProgress, opts = {}) {
   return new Promise((resolve, reject) => {
+    const signal = opts.signal || null
+    const timeout = opts.timeout != null ? opts.timeout : 60000
+
+    const makeAbortErr = () => {
+      const err = new Error('已取消上传')
+      err.aborted = true
+      return err
+    }
+
+    if (signal && signal.aborted) {
+      reject(makeAbortErr())
+      return
+    }
+
     const fd = new FormData()
     Array.from(files).forEach((f) => fd.append('files', f))
     Object.keys(meta || {}).forEach((k) => {
@@ -96,8 +110,15 @@ export function upload(files, meta, onProgress) {
 
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url('/api/upload'))
+    xhr.timeout = timeout
     const token = conf().token
     if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token)
+
+    const onAbortSignal = () => xhr.abort()
+    const cleanup = () => {
+      if (signal) signal.removeEventListener('abort', onAbortSignal)
+    }
+    if (signal) signal.addEventListener('abort', onAbortSignal, { once: true })
 
     if (xhr.upload && onProgress) {
       xhr.upload.onprogress = (e) => {
@@ -106,6 +127,7 @@ export function upload(files, meta, onProgress) {
     }
 
     xhr.onload = () => {
+      cleanup()
       let data = null
       try { data = JSON.parse(xhr.responseText || 'null') } catch { data = null }
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -117,8 +139,18 @@ export function upload(files, meta, onProgress) {
         reject(err)
       }
     }
-    xhr.onerror = () => reject(new Error('网络错误，上传中断'))
-    xhr.ontimeout = () => reject(new Error('上传超时'))
+    xhr.onerror = () => {
+      cleanup()
+      reject(new Error('网络错误，上传中断'))
+    }
+    xhr.ontimeout = () => {
+      cleanup()
+      reject(new Error(`上传超时（${Math.round(timeout / 1000)} 秒）`))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(makeAbortErr())
+    }
     xhr.send(fd)
   })
 }

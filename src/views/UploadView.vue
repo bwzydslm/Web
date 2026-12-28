@@ -10,7 +10,6 @@
  * ==========================================================================*/
 
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import AppIcon from '../components/AppIcon.vue'
 import AudioUpload from '../components/AudioUpload.vue'
 import Api from '../lib/api'
@@ -20,6 +19,8 @@ import { toast } from '../lib/toast'
 
 /* ---------------- 常量 ---------------- */
 const MAX_EDGE = 1600
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024 // 与后端 MAX_IMAGE 一致
+const UPLOAD_TIMEOUT_MS = 60000
 
 const USE_WEBP = (() => {
   try {
@@ -32,12 +33,13 @@ const USE_WEBP = (() => {
 })()
 
 /* ---------------- 状态 ---------------- */
-/** 队列项：{ file, url, origSize, sent, sentSize, width, height, status, progress, error } */
+/** 队列项：{ file, url, origSize, sent, sentSize, width, height, status, progress, error, keepBlob } */
 const queue = ref([])
 const uploading = ref(false)
 /** image | audio */
 const mode = ref('image')
 const uploadState = ref('')
+let abortCtrl = null
 
 const quality = useSetting('upload.quality', 82)
 const album = useSetting('upload.album', '未分类')
@@ -54,6 +56,8 @@ const overZone = ref(false)
 const ALBUMS = ['未分类', '日常', '风景', '截图', '其他']
 
 const configured = computed(() => Api.isConfigured())
+const pendingCount = computed(() => queue.value.filter((it) => it.status !== 'done').length)
+const failedCount = computed(() => queue.value.filter((it) => it.status === 'error').length)
 
 /* ---------------- 文件选择 ---------------- */
 function pickFiles() {
@@ -72,6 +76,10 @@ function addFiles(files) {
       toast(f.name + ' 不是图片，已跳过', 'error')
       return
     }
+    if (f.size > MAX_IMAGE_BYTES) {
+      toast(f.name + ' 超过 25MB 上限，已跳过', 'error')
+      return
+    }
     const item = reactive({
       file: f,
       url: URL.createObjectURL(f),
@@ -83,6 +91,7 @@ function addFiles(files) {
       status: 'ready',
       progress: 0,
       error: '',
+      keepBlob: false,
     })
     queue.value.push(item)
 
@@ -159,13 +168,15 @@ async function compressImage(file, q) {
 function removeAt(i) {
   if (uploading.value) return
   const it = queue.value[i]
-  if (it) URL.revokeObjectURL(it.url)
+  if (it && !it.keepBlob) URL.revokeObjectURL(it.url)
   queue.value.splice(i, 1)
 }
 
 function clearQueue() {
   if (uploading.value) return
-  queue.value.forEach((it) => URL.revokeObjectURL(it.url))
+  queue.value.forEach((it) => {
+    if (!it.keepBlob) URL.revokeObjectURL(it.url)
+  })
   queue.value = []
   uploadState.value = ''
 }
@@ -190,46 +201,31 @@ function dimText(it) {
 }
 
 /* ---------------- 上传 ---------------- */
-function buildMeta() {
+function buildItemMeta(it, batchIndex, batchTotal) {
+  const baseName = metaTitle.value.trim()
+  const name = baseName
+    ? batchTotal > 1 ? baseName + ' ' + (batchIndex + 1) : baseName
+    : ''
   return {
-    name: metaTitle.value.trim(),
+    name,
     tags: metaTags.value.trim(),
     description: metaDesc.value.trim(),
     album: album.value,
     visibility: showPublic.value ? 'public' : 'private',
-    dims: JSON.stringify(queue.value.map((it) => ({ w: it.width || 0, h: it.height || 0 }))),
+    dims: JSON.stringify([{ w: it.width || 0, h: it.height || 0 }]),
   }
 }
 
-async function startUpload() {
-  if (uploading.value) return
-  if (!queue.value.length) {
-    toast('先选择要上传的图片吧', 'error')
-    return
-  }
+async function uploadOne(it, idx, total, q, signal) {
+  it.error = ''
+  it.progress = 0
 
-  if (!configured.value) {
-    toast('未填写口令，先做本地预览', 'info')
-    localOnly()
-    return
-  }
-
-  uploading.value = true
-  queue.value.forEach((it) => {
-    it.status = 'ready'
-    it.progress = 0
-    it.error = ''
-    it.sent = null
-    it.sentSize = 0
-  })
-
-  const q = (parseInt(quality.value, 10) || 82) / 100
-
-  /* ① 逐张压缩（失败就用原图，绝不阻塞上传） */
-  for (let i = 0; i < queue.value.length; i++) {
-    const it = queue.value[i]
+  /* 仅首次上传时压缩；重试时复用已压好的文件 */
+  if (!it.sent) {
     it.status = 'compressing'
-    uploadState.value = '正在压缩 ' + (i + 1) + ' / ' + queue.value.length + '…'
+    uploadState.value = total > 1
+      ? `正在压缩 ${idx + 1} / ${total}…`
+      : '正在压缩…'
 
     let out = null
     try {
@@ -237,7 +233,10 @@ async function startUpload() {
     } catch {
       out = null
     }
-
+    if (signal && signal.aborted) {
+      it.status = 'ready'
+      return 'aborted'
+    }
     if (out) {
       it.sent = out.file
       it.sentSize = out.blob.size
@@ -248,104 +247,158 @@ async function startUpload() {
       it.sentSize = it.file.size
     }
   }
-  uploadState.value = '开始上传…'
+
+  it.status = 'uploading'
+  const meta = buildItemMeta(it, idx, total)
 
   try {
-    const res = await Api.upload(
-      queue.value.map((it) => it.sent || it.file),
-      buildMeta(),
+    await Api.upload(
+      [it.sent || it.file],
+      meta,
       (pct) => {
-        const each = Math.min(100, Math.round(pct))
-        queue.value.forEach((it) => {
-          if (it.status !== 'done') {
-            it.status = 'uploading'
-            it.progress = each
-          }
-        })
-        uploadState.value = '上传中… ' + pct + '%'
+        it.progress = Math.min(100, Math.round(pct))
+        uploadState.value = total > 1
+          ? `上传中 ${idx + 1} / ${total}（${it.progress}%）`
+          : `上传中… ${it.progress}%`
       },
+      { signal, timeout: UPLOAD_TIMEOUT_MS },
     )
-
-    queue.value.forEach((it) => {
-      it.status = 'done'
-      it.progress = 100
-    })
-    uploadState.value = '完成：' + (res.count || 0) + ' 张已入库'
-    toast('上传成功，共 ' + (res.count || 0) + ' 张', 'success')
-
-    metaTitle.value = ''
-    metaTags.value = ''
-    metaDesc.value = ''
+    it.status = 'done'
+    it.progress = 100
+    it.error = ''
+    return 'done'
   } catch (e) {
-    queue.value.forEach((it) => {
-      if (it.status !== 'done') {
-        it.status = 'error'
-        it.error = e.message
-      }
-    })
-    uploadState.value = '失败：' + e.message
-    toast('上传失败：' + e.message, 'error')
-  } finally {
-    uploading.value = false
+    if (e && e.aborted) {
+      it.status = 'ready'
+      it.progress = 0
+      it.error = '已取消'
+      return 'aborted'
+    }
+    it.status = 'error'
+    it.error = (e && e.message) || '上传失败'
+    return 'error'
   }
 }
 
-/** 没配后端时的本地模式：存进 localStorage，图墙仍然看得到（刷新后地址失效） */
-function localOnly() {
-  const m = buildMeta()
-  const items = Store.get('wall.items', [])
-  const tags = m.tags
-    ? m.tags.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
-    : []
+function cancelUpload() {
+  if (!uploading.value || !abortCtrl) return
+  abortCtrl.abort()
+  uploadState.value = '正在取消…'
+}
 
-  queue.value.forEach((it, i) => {
+async function runBatch(targets) {
+  if (uploading.value || !targets.length) return
+
+  if (!configured.value) {
+    toast('未填写口令，先做本地预览', 'info')
+    localOnly(targets)
+    return
+  }
+
+  uploading.value = true
+  abortCtrl = new AbortController()
+  const signal = abortCtrl.signal
+  const q = (parseInt(quality.value, 10) || 82) / 100
+
+  let okCount = 0
+  let failCount = 0
+  let aborted = false
+
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      if (signal.aborted) {
+        aborted = true
+        break
+      }
+      const res = await uploadOne(targets[i], i, targets.length, q, signal)
+      if (res === 'done') okCount++
+      else if (res === 'error') failCount++
+      else if (res === 'aborted') {
+        aborted = true
+        break
+      }
+    }
+
+    if (aborted) {
+      uploadState.value = okCount
+        ? `已取消（此前已入库 ${okCount} 张）`
+        : '已取消上传'
+      toast(uploadState.value, 'info')
+    } else if (failCount === 0) {
+      uploadState.value = `完成：${okCount} 张已入库`
+      toast(`上传成功，共 ${okCount} 张`, 'success')
+      metaTitle.value = ''
+      metaTags.value = ''
+      metaDesc.value = ''
+    } else {
+      uploadState.value = `已入库 ${okCount} 张，失败 ${failCount} 张`
+      toast(`完成 ${okCount} 张，失败 ${failCount} 张，可单独重试`, 'error')
+    }
+  } finally {
+    uploading.value = false
+    abortCtrl = null
+  }
+}
+
+async function startUpload() {
+  if (uploading.value) return
+  if (!queue.value.length) {
+    toast('先选择要上传的图片吧', 'error')
+    return
+  }
+  const targets = queue.value.filter((it) => it.status !== 'done')
+  if (!targets.length) {
+    toast('队列中的图片已全部上传', 'info')
+    return
+  }
+  await runBatch(targets)
+}
+
+async function retryItem(i) {
+  if (uploading.value) return
+  const it = queue.value[i]
+  if (!it || it.status === 'done') return
+  await runBatch([it])
+}
+
+/** 没配后端时的本地模式：存进 localStorage，保留本次会话内 blob 地址不提前销毁 */
+function localOnly(targets) {
+  const list = targets && targets.length ? targets : queue.value.filter((it) => it.status !== 'done')
+  if (!list.length) return
+  const items = Store.get('wall.items', [])
+  const rawTags = metaTags.value.trim()
+  const tags = rawTags
+    ? rawTags.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+    : []
+  const baseName = metaTitle.value.trim()
+
+  list.forEach((it, i) => {
     it.status = 'done'
     it.progress = 100
+    it.keepBlob = true
     items.push({
-      name: m.name
-        ? queue.value.length > 1 ? m.name + ' ' + (i + 1) : m.name
+      name: baseName
+        ? list.length > 1 ? baseName + ' ' + (i + 1) : baseName
         : it.file.name,
-      src: it.url, // 临时地址，刷新后失效
+      src: it.url,
       tags,
-      desc: m.description,
-      album: m.album,
+      desc: metaDesc.value.trim(),
+      album: album.value,
       size: it.file.size,
       ts: Date.now(),
     })
   })
   Store.set('wall.items', items)
-  uploadState.value = '本地预览：已记录 ' + queue.value.length + ' 张（未上传）'
-  toast('已记录到本地（刷新后图片地址会失效）', 'info')
-}
-
-/* ---------------- 导出 ---------------- */
-function exportForm() {
-  const data = {
-    title: metaTitle.value,
-    tags: metaTags.value,
-    desc: metaDesc.value,
-    album: album.value,
-    quality: quality.value,
-    files: queue.value.map((it) => ({
-      name: it.file.name,
-      size: it.file.size,
-      type: it.file.type,
-      w: it.width,
-      h: it.height,
-    })),
-  }
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = 'upload-meta.json'
-  a.click()
-  URL.revokeObjectURL(a.href)
-  toast('已导出 JSON', 'success')
+  uploadState.value = '本地预览：已记录 ' + list.length + ' 张（未上传）'
+  toast('已记录到本地预览（刷新页面后失效）', 'info')
 }
 
 /* ---------------- 清理 ---------------- */
 onBeforeUnmount(() => {
-  queue.value.forEach((it) => URL.revokeObjectURL(it.url))
+  if (abortCtrl) abortCtrl.abort()
+  queue.value.forEach((it) => {
+    if (!it.keepBlob) URL.revokeObjectURL(it.url)
+  })
 })
 </script>
 
@@ -376,12 +429,12 @@ onBeforeUnmount(() => {
     <AudioUpload v-if="mode === 'audio'" />
 
     <div v-if="mode === 'image'" class="upload-layout">
-      <!-- ============ 左栏 ============ -->
+      <!-- ============ 左栏：选图 + 队列 ============ -->
       <div>
         <section class="card">
           <div class="card__head">
             <span class="card__title">选择图片</span>
-            <span class="card__hint">可多选</span>
+            <span class="card__hint">PNG / JPG / WebP / GIF · 单张 ≤ 25MB</span>
           </div>
           <div class="card__body">
             <div
@@ -395,8 +448,8 @@ onBeforeUnmount(() => {
               @drop.prevent="onDrop"
             >
               <div class="dropzone__ico">⬆</div>
-              <div class="dropzone__title">把图片拖到这里</div>
-              <div class="dropzone__hint">PNG / JPG / WebP / GIF · 建议单张 ≤ 5MB</div>
+              <div class="dropzone__title">点击或拖拽图片到这里</div>
+              <div class="dropzone__hint">支持多选，上传前自动压缩</div>
               <input
                 ref="fileInput"
                 type="file"
@@ -406,20 +459,29 @@ onBeforeUnmount(() => {
                 @change="onFileChange"
               >
             </div>
-
-            <div class="inline" style="margin-top:14px">
-              <button class="btn" type="button" @click="pickFiles">选择文件</button>
-              <button class="btn btn--ghost" type="button" :disabled="uploading" @click="clearQueue">
-                清空列表
-              </button>
-            </div>
           </div>
         </section>
 
         <section class="card">
           <div class="card__head">
-            <span class="card__title">上传队列</span>
-            <span v-if="queue.length" class="card__hint">{{ queue.length }} 个文件</span>
+            <div class="queue-head__title">
+              <span class="card__title">上传队列</span>
+              <span v-if="queue.length" class="card__hint">{{ queue.length }} 项</span>
+            </div>
+            <div class="queue-head__actions">
+              <button class="btn btn--sm" type="button" :disabled="uploading" @click="pickFiles">
+                添加
+              </button>
+              <button
+                v-if="queue.length"
+                class="btn btn--sm btn--ghost"
+                type="button"
+                :disabled="uploading"
+                @click="clearQueue"
+              >
+                清空
+              </button>
+            </div>
           </div>
           <div class="card__body card__body--flush">
             <div class="filelist">
@@ -451,6 +513,17 @@ onBeforeUnmount(() => {
                 </span>
 
                 <button
+                  v-if="it.status === 'error'"
+                  class="icon-btn icon-btn--sm"
+                  type="button"
+                  title="重试"
+                  :disabled="uploading"
+                  @click="retryItem(i)"
+                >
+                  <AppIcon name="refresh" :size="14" />
+                </button>
+
+                <button
                   class="icon-btn icon-btn--sm"
                   type="button"
                   title="移除"
@@ -463,34 +536,26 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </section>
-
-        <div class="inline" style="margin-top:16px">
-          <button class="btn btn--primary" type="button" :disabled="uploading" @click="startUpload">
-            {{ uploading ? '处理中…' : '开始上传' }}
-          </button>
-          <span v-if="uploadState" class="muted">{{ uploadState }}</span>
-        </div>
-
       </div>
 
-      <!-- ============ 右栏 ============ -->
+      <!-- ============ 右栏：信息 + 发布与提交 ============ -->
       <div>
         <section class="card">
           <div class="card__head"><span class="card__title">图片信息</span></div>
           <div class="card__body stack">
             <label class="field">
               <span class="field__label">标题</span>
-              <input v-model="metaTitle" class="input" type="text" placeholder="给这组图片起个名字">
+              <input v-model="metaTitle" class="input" type="text" placeholder="留空则使用文件名">
             </label>
 
             <label class="field">
-              <span class="field__label">标签（英文逗号分隔）</span>
+              <span class="field__label">标签（逗号分隔）</span>
               <input v-model="metaTags" class="input" type="text" placeholder="日常, 风景, 2026">
             </label>
 
             <label class="field">
               <span class="field__label">描述</span>
-              <textarea v-model="metaDesc" class="textarea" placeholder="想说的话、拍摄地点、心情……" />
+              <textarea v-model="metaDesc" class="textarea" placeholder="拍摄地点、心情或备注……" />
             </label>
 
             <label class="field">
@@ -519,37 +584,94 @@ onBeforeUnmount(() => {
 
           <div class="row">
             <div class="row__main">
-              <div class="row__label">加入「最近更新」</div>
-            </div>
-            <div class="row__ctrl">
-              <label class="switch">
-                <input type="checkbox" checked>
-                <span class="switch__track" />
-              </label>
-            </div>
-          </div>
-
-          <div class="row">
-            <div class="row__main">
               <div class="row__label">压缩质量</div>
-              <div class="row__desc">越高越清晰，文件也越大</div>
             </div>
-            <div class="row__ctrl">
-              <input v-model.number="quality" type="range" min="1" max="100">
-              <span class="muted">{{ quality }}</span>
+            <div class="row__ctrl quality-ctrl">
+              <input v-model.number="quality" class="quality-range" type="range" min="1" max="100">
+              <span class="quality-val">{{ quality }}</span>
             </div>
           </div>
-        </section>
 
-        <section class="card">
-          <div class="card__head"><span class="card__title">快捷操作</span></div>
-          <div class="card__body stack">
-            <button class="btn btn--block" type="button" @click="exportForm">导出这份信息（JSON）</button>
-            <RouterLink class="btn btn--block" to="/wall">前往图墙查看</RouterLink>
-            <RouterLink class="btn btn--block" to="/settings">调整站点设置</RouterLink>
+          <div class="upload-submit">
+            <div class="upload-submit__btns">
+              <button
+                class="btn btn--primary btn--block"
+                type="button"
+                :disabled="uploading || !pendingCount"
+                @click="startUpload"
+              >
+                {{
+                  uploading
+                    ? '处理中…'
+                    : failedCount && pendingCount === failedCount
+                      ? `重试失败项（${failedCount}）`
+                      : pendingCount
+                        ? `开始上传（${pendingCount}）`
+                        : '开始上传'
+                }}
+              </button>
+              <button v-if="uploading" class="btn btn--ghost" type="button" @click="cancelUpload">
+                取消
+              </button>
+            </div>
+            <div v-if="uploadState" class="upload-submit__state">{{ uploadState }}</div>
           </div>
         </section>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.queue-head__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.queue-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quality-ctrl {
+  flex: 0 1 190px;
+  min-width: 0;
+}
+
+.quality-range {
+  flex: 1 1 110px;
+  min-width: 72px;
+  max-width: 140px;
+}
+
+.quality-val {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 26px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.upload-submit {
+  padding: 16px 20px 18px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upload-submit__btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.upload-submit__state {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+</style>

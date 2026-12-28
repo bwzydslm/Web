@@ -6,12 +6,15 @@
  *  上传完成后重新拉一次歌单，音乐页立刻就能看到。
  * ==========================================================================*/
 
-import { reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
 import AppIcon from './AppIcon.vue'
 import Api from '../lib/api'
-import { loadPlaylist, music } from '../lib/music'
+import { loadPlaylist } from '../lib/music'
 import { useSetting } from '../lib/prefs'
 import { toast } from '../lib/toast'
+
+const MAX_AUDIO_BYTES = 50 * 1024 * 1024 // 与后端 MAX_AUDIO 一致
+const AUDIO_TIMEOUT_MS = 180000
 
 const album = useSetting('upload.album', '未分类')
 const ALBUMS = ['未分类', '日常', '风景', '截图', '其他', '音乐']
@@ -19,7 +22,7 @@ const ALBUMS = ['未分类', '日常', '风景', '截图', '其他', '音乐']
 const queue = ref([])
 const uploading = ref(false)
 const state = ref('')
-const progress = ref(0)
+let abortCtrl = null
 
 const name = ref('')
 const artist = ref('')
@@ -29,7 +32,8 @@ const showPublic = ref(true)
 const fileInput = ref(null)
 const overZone = ref(false)
 
-const configured = ref(Api.isConfigured())
+const pendingCount = computed(() => queue.value.filter((it) => it.status !== 'done').length)
+const failedCount = computed(() => queue.value.filter((it) => it.status === 'error').length)
 
 function pick() {
   fileInput.value?.click()
@@ -62,7 +66,11 @@ function addFiles(files) {
       toast(f.name + ' 不是音频，已跳过', 'error')
       return
     }
-    const item = reactive({ file: f, duration: 0, status: 'ready', error: '' })
+    if (f.size > MAX_AUDIO_BYTES) {
+      toast(f.name + ' 超过 50MB 上限，已跳过', 'error')
+      return
+    }
+    const item = reactive({ file: f, duration: 0, status: 'ready', progress: 0, error: '' })
     probeDuration(f, (d) => {
       item.duration = d
     })
@@ -89,13 +97,12 @@ function clearQueue() {
   if (uploading.value) return
   queue.value = []
   state.value = ''
-  progress.value = 0
 }
 
 function statusLabel(it) {
   if (it.status === 'done') return '已完成'
   if (it.status === 'error') return '失败'
-  if (it.status === 'uploading') return '上传中'
+  if (it.status === 'uploading') return '上传中 ' + it.progress + '%'
   return '待上传'
 }
 
@@ -106,72 +113,136 @@ function fmtTime(sec) {
   return m + ':' + String(s).padStart(2, '0')
 }
 
-async function startUpload() {
-  if (uploading.value) return
-  if (!queue.value.length) {
-    toast('先选择音频文件', 'error')
-    return
+function cancelUpload() {
+  if (!uploading.value || !abortCtrl) return
+  abortCtrl.abort()
+  state.value = '正在取消…'
+}
+
+async function uploadOne(it, idx, total, signal) {
+  it.status = 'uploading'
+  it.progress = 0
+  it.error = ''
+  const baseName = name.value.trim()
+  const title = baseName
+    ? total > 1 ? baseName + ' ' + (idx + 1) : baseName
+    : ''
+
+  try {
+    await Api.upload(
+      [it.file],
+      {
+        kind: 'audio',
+        name: title,
+        artist: artist.value.trim(),
+        album: album.value,
+        lyrics: lyrics.value,
+        duration: it.duration || 0,
+        visibility: showPublic.value ? 'public' : 'private',
+      },
+      (pct) => {
+        it.progress = Math.min(100, Math.round(pct))
+        state.value = total > 1
+          ? `上传中 ${idx + 1} / ${total}（${it.progress}%）`
+          : `上传中… ${it.progress}%`
+      },
+      { signal, timeout: AUDIO_TIMEOUT_MS },
+    )
+    it.status = 'done'
+    it.progress = 100
+    it.error = ''
+    return 'done'
+  } catch (e) {
+    if (e && e.aborted) {
+      it.status = 'ready'
+      it.progress = 0
+      it.error = '已取消'
+      return 'aborted'
+    }
+    it.status = 'error'
+    it.error = (e && e.message) || '上传失败'
+    return 'error'
   }
+}
+
+async function runBatch(targets) {
+  if (uploading.value || !targets.length) return
   if (!Api.isConfigured()) {
     toast('未填写口令，请先到「设置」验证', 'error')
     return
   }
 
   uploading.value = true
-  progress.value = 0
-  queue.value.forEach((it) => {
-    it.status = 'ready'
-    it.error = ''
-  })
+  abortCtrl = new AbortController()
+  const signal = abortCtrl.signal
 
-  const first = queue.value[0]
+  let okCount = 0
+  let failCount = 0
+  let aborted = false
 
   try {
-    const res = await Api.upload(
-      queue.value.map((it) => it.file),
-      {
-        kind: 'audio',
-        name: name.value.trim(),
-        artist: artist.value.trim(),
-        album: album.value,
-        lyrics: lyrics.value,
-        duration: first.duration || 0,
-        visibility: showPublic.value ? 'public' : 'private',
-      },
-      (pct) => {
-        progress.value = Math.min(100, Math.round(pct))
-        state.value = '上传中… ' + progress.value + '%'
-        queue.value.forEach((it) => {
-          if (it.status !== 'done') it.status = 'uploading'
-        })
-      },
-    )
-
-    queue.value.forEach((it) => {
-      it.status = 'done'
-    })
-    state.value = '完成：' + (res.count || 0) + ' 首已入库'
-    toast('上传成功，共 ' + (res.count || 0) + ' 首', 'success')
-
-    name.value = ''
-    artist.value = ''
-    lyrics.value = ''
-
-    /* 重新拉歌单，音乐页 / 侧栏播放器马上能看到 */
-    await loadPlaylist()
-  } catch (e) {
-    queue.value.forEach((it) => {
-      if (it.status !== 'done') {
-        it.status = 'error'
-        it.error = e.message
+    for (let i = 0; i < targets.length; i++) {
+      if (signal.aborted) {
+        aborted = true
+        break
       }
-    })
-    state.value = '失败：' + e.message
-    toast('上传失败：' + e.message, 'error')
+      const res = await uploadOne(targets[i], i, targets.length, signal)
+      if (res === 'done') okCount++
+      else if (res === 'error') failCount++
+      else if (res === 'aborted') {
+        aborted = true
+        break
+      }
+    }
+
+    if (okCount > 0) {
+      /* 重新拉歌单，音乐页 / 侧栏播放器马上能看到 */
+      await loadPlaylist()
+    }
+
+    if (aborted) {
+      state.value = okCount ? `已取消（此前已入库 ${okCount} 首）` : '已取消上传'
+      toast(state.value, 'info')
+    } else if (failCount === 0) {
+      state.value = `完成：${okCount} 首已入库`
+      toast(`上传成功，共 ${okCount} 首`, 'success')
+      name.value = ''
+      artist.value = ''
+      lyrics.value = ''
+    } else {
+      state.value = `已入库 ${okCount} 首，失败 ${failCount} 首`
+      toast(`完成 ${okCount} 首，失败 ${failCount} 首，可单独重试`, 'error')
+    }
   } finally {
     uploading.value = false
+    abortCtrl = null
   }
 }
+
+async function startUpload() {
+  if (uploading.value) return
+  if (!queue.value.length) {
+    toast('先选择音频文件', 'error')
+    return
+  }
+  const targets = queue.value.filter((it) => it.status !== 'done')
+  if (!targets.length) {
+    toast('队列中的音频已全部上传', 'info')
+    return
+  }
+  await runBatch(targets)
+}
+
+async function retryItem(i) {
+  if (uploading.value) return
+  const it = queue.value[i]
+  if (!it || it.status === 'done') return
+  await runBatch([it])
+}
+
+onBeforeUnmount(() => {
+  if (abortCtrl) abortCtrl.abort()
+})
 </script>
 
 <template>
@@ -194,7 +265,7 @@ async function startUpload() {
             @drop.prevent="onDrop"
           >
             <div class="dropzone__ico">♫</div>
-            <div class="dropzone__title">把音频拖到这里</div>
+            <div class="dropzone__title">点击或拖拽音频到这里</div>
             <input
               ref="fileInput"
               type="file"
@@ -204,20 +275,29 @@ async function startUpload() {
               @change="onFileChange"
             >
           </div>
-
-          <div class="inline" style="margin-top:14px">
-            <button class="btn" type="button" @click="pick">选择文件</button>
-            <button class="btn btn--ghost" type="button" :disabled="uploading" @click="clearQueue">
-              清空列表
-            </button>
-          </div>
         </div>
       </section>
 
       <section class="card">
         <div class="card__head">
-          <span class="card__title">音频队列</span>
-          <span v-if="queue.length" class="card__hint">{{ queue.length }} 个文件</span>
+          <div class="queue-head__title">
+            <span class="card__title">音频队列</span>
+            <span v-if="queue.length" class="card__hint">{{ queue.length }} 项</span>
+          </div>
+          <div class="queue-head__actions">
+            <button class="btn btn--sm" type="button" :disabled="uploading" @click="pick">
+              添加
+            </button>
+            <button
+              v-if="queue.length"
+              class="btn btn--sm btn--ghost"
+              type="button"
+              :disabled="uploading"
+              @click="clearQueue"
+            >
+              清空
+            </button>
+          </div>
         </div>
         <div class="card__body card__body--flush">
           <div class="filelist">
@@ -237,12 +317,22 @@ async function startUpload() {
                   <span v-if="it.error" style="color:var(--danger)"> · {{ it.error }}</span>
                 </div>
                 <div v-if="it.status === 'uploading' || it.status === 'done'" class="progress">
-                  <div class="progress__bar" :style="{ width: progress + '%' }" />
+                  <div class="progress__bar" :style="{ width: it.progress + '%' }" />
                 </div>
               </div>
               <span class="tag" :class="{ 'tag--accent': it.status === 'done' }">
                 {{ statusLabel(it) }}
               </span>
+              <button
+                v-if="it.status === 'error'"
+                class="icon-btn icon-btn--sm"
+                type="button"
+                title="重试"
+                :disabled="uploading"
+                @click="retryItem(i)"
+              >
+                <AppIcon name="refresh" :size="14" />
+              </button>
               <button
                 class="icon-btn icon-btn--sm"
                 type="button"
@@ -256,16 +346,9 @@ async function startUpload() {
           </div>
         </div>
       </section>
-
-      <div class="inline" style="margin-top:16px">
-        <button class="btn btn--primary" type="button" :disabled="uploading" @click="startUpload">
-          {{ uploading ? '上传中…' : '开始上传' }}
-        </button>
-        <span v-if="state" class="muted">{{ state }}</span>
-      </div>
     </div>
 
-    <!-- 右栏：曲目信息 -->
+    <!-- 右栏：曲目信息 + 发布与提交 -->
     <div>
       <section class="card">
         <div class="card__head"><span class="card__title">曲目信息</span></div>
@@ -313,7 +396,66 @@ async function startUpload() {
             </label>
           </div>
         </div>
+
+        <div class="upload-submit">
+          <div class="upload-submit__btns">
+            <button
+              class="btn btn--primary btn--block"
+              type="button"
+              :disabled="uploading || !pendingCount"
+              @click="startUpload"
+            >
+              {{
+                uploading
+                  ? '上传中…'
+                  : failedCount && pendingCount === failedCount
+                    ? `重试失败项（${failedCount}）`
+                    : pendingCount
+                      ? `开始上传（${pendingCount}）`
+                      : '开始上传'
+              }}
+            </button>
+            <button v-if="uploading" class="btn btn--ghost" type="button" @click="cancelUpload">
+              取消
+            </button>
+          </div>
+          <div v-if="state" class="upload-submit__state">{{ state }}</div>
+        </div>
       </section>
     </div>
   </div>
 </template>
+
+<style scoped>
+.queue-head__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.queue-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.upload-submit {
+  padding: 16px 20px 18px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upload-submit__btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.upload-submit__state {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+</style>

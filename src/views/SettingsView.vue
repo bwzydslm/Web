@@ -59,10 +59,9 @@ const wallSort = useSetting('wall.sort', 'new')
 const COLUMN_OPTIONS = ['2', '3', '4', '5']
 
 /* ---------------- 上传 ---------------- */
-const autoMeta = useSetting('upload.autoMeta', true)
 const uploadAlbum = useSetting('upload.album', '未分类')
 
-const ALBUMS = ['未分类', '日常', '风景', '截图']
+const ALBUMS = ['未分类', '日常', '风景', '截图', '其他']
 
 /* ---------------- 其他 ---------------- */
 const rememberScroll = useSetting('ui.rememberScroll', false)
@@ -134,6 +133,7 @@ const unlocked = ref(false)
 const gateInput = ref('')
 const gateStatus = ref('')
 const verifying = ref(false)
+const hasSavedToken = ref(false)
 
 function isUnlocked() {
   try { return sessionStorage.getItem(UNLOCK_KEY) === '1' } catch { return false }
@@ -146,8 +146,8 @@ function setUnlocked(on) {
   } catch { /* ignore */ }
 }
 
-async function tryUnlock() {
-  const value = normalizeToken(gateInput.value)
+async function verifyToken(rawToken) {
+  const value = normalizeToken(rawToken)
   if (!value) { gateStatus.value = '请输入口令'; return }
 
   verifying.value = true
@@ -162,6 +162,7 @@ async function tryUnlock() {
       Api.save({ token: value })
       setUnlocked(true)
       unlocked.value = true
+      hasSavedToken.value = true
       gateInput.value = ''
       gateStatus.value = ''
       paintApiStatus()
@@ -178,9 +179,20 @@ async function tryUnlock() {
   }
 }
 
+function tryUnlock() {
+  return verifyToken(gateInput.value)
+}
+
+function tryUnlockSaved() {
+  const saved = Api.conf().token
+  if (!saved) { gateStatus.value = '本机尚未保存口令'; return }
+  return verifyToken(saved)
+}
+
 function lock() {
   setUnlocked(false)
   unlocked.value = false
+  hasSavedToken.value = Api.isConfigured()
   toast('已锁定', 'info')
 }
 
@@ -248,6 +260,7 @@ function onImportChange(e) {
 /* ---------------- 生命周期 ---------------- */
 onMounted(() => {
   unlocked.value = isUnlocked()
+  hasSavedToken.value = Api.isConfigured()
   paintApiStatus()
 })
 </script>
@@ -407,19 +420,6 @@ onMounted(() => {
 
       <div class="row">
         <div class="row__main">
-          <div class="row__label">自动写入元数据</div>
-          <div class="row__desc">记录文件名、尺寸与时间</div>
-        </div>
-        <div class="row__ctrl">
-          <label class="switch">
-            <input v-model="autoMeta" type="checkbox">
-            <span class="switch__track" />
-          </label>
-        </div>
-      </div>
-
-      <div class="row">
-        <div class="row__main">
           <div class="row__label">默认相册</div>
         </div>
         <div class="row__ctrl">
@@ -469,26 +469,40 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- ================= ？？？ 口令门 ================= -->
+    <!-- ================= 站点权限（口令门） ================= -->
     <section v-if="!unlocked" class="card">
       <div class="card__head">
-        <span class="card__title">？？？</span>
+        <span class="card__title">站点权限</span>
+        <span class="card__hint">已锁定</span>
       </div>
-      <div class="card__body">
-        <div class="inline">
+
+      <div class="row row--stack-sm">
+        <div class="row__main">
+          <div class="row__label">口令验证</div>
+          <div v-if="gateStatus" class="row__desc gate-status">{{ gateStatus }}</div>
+          <div v-else-if="hasSavedToken" class="row__desc">本机已保存口令，验证后展开管理项</div>
+        </div>
+        <div class="row__ctrl gate-ctrl">
           <input
             v-model="gateInput"
-            class="input"
+            class="input gate-input"
             type="password"
             autocomplete="off"
-            placeholder="输入口令"
-            style="max-width:260px"
+            placeholder="输入站点口令"
             @keydown.enter="tryUnlock"
           >
           <button class="btn btn--primary" type="button" :disabled="verifying" @click="tryUnlock">
             {{ verifying ? '验证中…' : '验证' }}
           </button>
-          <span class="muted">{{ gateStatus }}</span>
+          <button
+            v-if="hasSavedToken && !gateInput"
+            class="btn"
+            type="button"
+            :disabled="verifying"
+            @click="tryUnlockSaved"
+          >
+            使用已存口令
+          </button>
         </div>
       </div>
     </section>
@@ -501,28 +515,28 @@ onMounted(() => {
           <button class="btn btn--sm btn--ghost" type="button" @click="lock">锁定</button>
         </div>
 
-        <div class="row">
+        <div class="row row--stack-sm">
           <div class="row__main">
             <div class="row__label">API 地址</div>
             <div class="row__desc">留空使用本站地址</div>
           </div>
-          <div class="row__ctrl" style="min-width:280px">
+          <div class="row__ctrl row__ctrl--field">
             <input v-model="apiBase" class="input" type="text" placeholder="留空使用本站地址">
           </div>
         </div>
 
-        <div class="row">
+        <div class="row row--stack-sm">
           <div class="row__main">
             <div class="row__label">站点口令</div>
-            <div class="row__desc">只保存在本机浏览器，不会上传</div>
+            <div class="row__desc">只保存在本机浏览器</div>
           </div>
-          <div class="row__ctrl" style="min-width:280px">
+          <div class="row__ctrl row__ctrl--field">
             <input v-model="apiToken" class="input" type="password" placeholder="输入站点口令">
-            <div v-if="tokenWarning" class="row__desc" style="color:var(--danger,#e24b4a);margin-top:6px">{{ tokenWarning }}</div>
+            <div v-if="tokenWarning" class="field-warn">{{ tokenWarning }}</div>
           </div>
         </div>
 
-        <div class="row">
+        <div class="row row--stack-sm">
           <div class="row__main">
             <div class="row__label">连接状态</div>
             <div class="row__desc">{{ apiStatus }}</div>
@@ -547,14 +561,28 @@ onMounted(() => {
 
       <section class="card">
         <div class="card__head"><span class="card__title">数据管理</span></div>
-        <div class="card__body">
-          <div class="inline">
-            <button class="btn btn--ghost" type="button" @click="resetAll">
-              <AppIcon name="refresh" :size="16" /> 恢复默认设置
-            </button>
+
+        <div class="row row--stack-sm">
+          <div class="row__main">
+            <div class="row__label">配置备份</div>
+            <div class="row__desc">导出或导入 JSON 配置（口令自动打码）</div>
+          </div>
+          <div class="row__ctrl">
             <button class="btn" type="button" @click="exportSettings">导出设置</button>
             <button class="btn" type="button" @click="pickImport">导入设置</button>
             <input ref="importInput" type="file" accept="application/json" hidden @change="onImportChange">
+          </div>
+        </div>
+
+        <div class="row row--stack-sm">
+          <div class="row__main">
+            <div class="row__label">恢复默认</div>
+            <div class="row__desc">重置本机偏好，不会删除云端图片</div>
+          </div>
+          <div class="row__ctrl">
+            <button class="btn btn--ghost" type="button" @click="resetAll">
+              <AppIcon name="refresh" :size="15" /> 恢复默认设置
+            </button>
           </div>
         </div>
       </section>
@@ -587,5 +615,53 @@ onMounted(() => {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
+}
+
+.gate-ctrl {
+  flex: 1 1 260px;
+  max-width: 440px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.gate-input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.gate-status {
+  color: var(--text-2);
+}
+
+.row__ctrl--field {
+  flex: 1 1 240px;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.field-warn {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger);
+}
+
+@media (max-width: 720px) {
+  .row--stack-sm {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .row--stack-sm .row__ctrl,
+  .gate-ctrl,
+  .row__ctrl--field {
+    flex: none;
+    max-width: none;
+    width: 100%;
+    justify-content: flex-start;
+  }
 }
 </style>

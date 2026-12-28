@@ -1,8 +1,8 @@
 <script setup>
 /* ============================================================================
- *  HomeView.vue —— 首页（SPA 试点页）
+ *  HomeView.vue —— 极简书页 / 个人名片风首页
  *
- *  数据来自 /api/home 一个请求：统计 + 最近 4 张 + 随手记。
+ *  数据来自 /api/home：最新图片（用于右侧封面兜底）+ 随手记。
  *  接口不可用时退回 config.home 的默认文案，不会白屏。
  * ==========================================================================*/
 
@@ -13,11 +13,10 @@ import AppIcon from '../components/AppIcon.vue'
 import Api, { isConfigured } from '../lib/api'
 import { toast } from '../lib/toast'
 
+const brand = config.brand
 const home = config.home
+const socials = config.footer.social || []
 
-const total = ref(0)
-const bytes = ref(0)
-const latest = ref(0)
 const recent = ref([])
 const notice = ref(null)
 const loading = ref(true)
@@ -27,20 +26,28 @@ const editing = ref(false)
 const draft = ref({ title: '', body: '', tags: '' })
 const saving = ref(false)
 
-const stats = computed(() => {
-  const mb = bytes.value ? (bytes.value / 1024 / 1024).toFixed(1) : '0'
-  const ts = latest.value ? new Date(latest.value) : null
-  const latestText = ts
-    ? `${ts.getFullYear()}/${String(ts.getMonth() + 1).padStart(2, '0')}/${String(ts.getDate()).padStart(2, '0')}`
-    : '—'
-  return [
-    { icon: '🖼', label: '图片总数', value: String(total.value), unit: '张' },
-    { icon: '▦', label: '占用空间', value: mb, unit: 'MB' },
-    { icon: '↻', label: '最近更新', value: latestText, unit: '' },
-  ]
+/* 右侧单图：优先 config.home.coverImage，留空则取图墙最新 1 张 */
+const cover = computed(() => {
+  const fixed = String(home.coverImage || '').trim()
+  if (fixed) {
+    return {
+      src: fixed,
+      alt: home.coverCaption || brand.name,
+      caption: home.coverCaption || '',
+    }
+  }
+  const first = recent.value[0]
+  if (first && first.key) {
+    return {
+      src: Api.fileUrl(first.key),
+      alt: first.name || '最新照片',
+      caption: first.name || '',
+    }
+  }
+  return null
 })
 
-/* 公告：云端优先 → 本机 → 配置文件默认文案 */
+/* 随手记：云端优先 → 配置文件默认文案 */
 const noticeView = computed(() => {
   if (notice.value) {
     return {
@@ -62,25 +69,11 @@ const canEdit = computed(() => {
   return true
 })
 
-function imageUrl(item) {
-  return Api.fileUrl(item.key)
-}
-
-function fmtSize(n) {
-  if (!n) return ''
-  if (n < 1024) return n + ' B'
-  if (n < 1024 * 1024) return (n / 1024).toFixed(0) + ' KB'
-  return (n / 1024 / 1024).toFixed(1) + ' MB'
-}
-
 async function load() {
   loading.value = true
   try {
     const d = await Api.home()
     if (d && d.ok) {
-      total.value = d.total || 0
-      bytes.value = d.bytes || 0
-      latest.value = d.latest || 0
       recent.value = d.recent || []
       notice.value = d.notice || null
       offline.value = false
@@ -125,163 +118,298 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
-    <!-- ================= 主视觉 ================= -->
-    <section class="hero reveal">
-      <span class="hero__badge">个人空间</span>
-      <h2 class="hero__title">{{ home.heroTitle }}</h2>
-      <p class="hero__text">{{ home.heroText }}</p>
-      <div class="hero__actions">
-        <RouterLink class="btn btn--primary" to="/wall">去看图墙</RouterLink>
-        <RouterLink class="btn" to="/upload">上传新图片</RouterLink>
-      </div>
-    </section>
-
-    <!-- ================= 概览 ================= -->
-    <h3 class="section-title reveal" style="--d:.06s">概览</h3>
-    <section class="grid grid--stats reveal" style="--d:.08s">
-      <div v-for="s in stats" :key="s.label" class="stat">
-        <span class="stat__icon">{{ s.icon }}</span>
-        <div class="stat__label">{{ s.label }}</div>
-        <div class="stat__value">{{ s.value }}<span v-if="s.unit" class="stat__unit">{{ s.unit }}</span></div>
-      </div>
-    </section>
-
-    <!-- ================= 快捷入口 ================= -->
-    <h3 class="section-title reveal" style="--d:.1s">快捷入口</h3>
-    <section class="grid grid--3 reveal" style="--d:.12s">
-      <RouterLink v-for="q in home.quickLinks" :key="q.href" class="quick" :to="q.href">
-        <span class="quick__ico"><AppIcon :name="q.icon" :size="18" /></span>
-        <span class="quick__label">{{ q.label }}</span>
-      </RouterLink>
-    </section>
-
-    <!-- ================= 最近更新 ================= -->
-    <h3 class="section-title reveal" style="--d:.16s">最近更新</h3>
-    <div class="grid grid--2 reveal" style="--d:.18s">
-      <!-- 最新图片 -->
-      <article class="card">
-        <div class="card__head">
-          <span class="card__title">最新图片</span>
-          <RouterLink class="card__hint" to="/wall">查看全部 →</RouterLink>
+  <div class="home-sheet">
+    <!-- ================= 左文右图：个人名片 ================= -->
+    <section class="home-card reveal">
+      <div class="home-bio">
+        <div class="home-bio__eyebrow">
+          <span>{{ brand.name }}</span>
+          <span v-if="brand.subtitle" class="home-bio__dot" aria-hidden="true">·</span>
+          <span v-if="brand.subtitle">{{ brand.subtitle }}</span>
         </div>
-        <div class="card__body">
-          <div v-if="recent.length" class="recent-list">
-            <RouterLink v-for="img in recent" :key="img.id" class="recent-item" to="/wall">
-              <img :src="imageUrl(img)" :alt="img.name" loading="lazy" decoding="async">
-              <span class="recent-item__meta">
-                <span class="recent-item__name">{{ img.name }}</span>
-                <span class="recent-item__size">{{ fmtSize(img.size) }}</span>
-              </span>
-            </RouterLink>
-          </div>
 
-          <div v-else class="empty-mini">
-            <div class="empty-mini__ico">🖼</div>
-            <div>{{ loading ? '正在加载…' : '暂无图片' }}</div>
-            <div style="margin-top:14px">
-              <RouterLink class="btn btn--primary" to="/upload">上传第一张</RouterLink>
-            </div>
-          </div>
+        <h2 class="home-bio__title">{{ home.heroTitle }}</h2>
+        <p class="home-bio__text">{{ home.heroText }}</p>
+
+        <div v-if="home.tags && home.tags.length" class="home-tags">
+          <span v-for="t in home.tags" :key="t" class="home-tag">{{ t }}</span>
         </div>
-      </article>
 
-      <!-- 随手记 / 公告 -->
-      <article class="card">
-        <div class="card__head">
-          <span class="card__title">{{ noticeView.title }}</span>
-          <button
-            v-if="canEdit && !editing"
-            class="btn btn--ghost btn--sm"
-            type="button"
-            @click="startEdit"
+        <div class="home-links">
+          <a
+            v-for="s in socials"
+            :key="s.label"
+            class="btn btn--sm"
+            :href="s.href"
+            target="_blank"
+            rel="noopener noreferrer"
           >
-            编辑
-          </button>
-          <span v-if="offline" class="card__hint">离线</span>
+            <AppIcon :name="s.icon" :size="14" />
+            <span>{{ s.label }}</span>
+          </a>
+          <RouterLink class="btn btn--sm" to="/guestbook">
+            <AppIcon name="message" :size="14" />
+            <span>留言</span>
+          </RouterLink>
         </div>
+      </div>
 
-        <div class="card__body">
-          <!-- 展示态 -->
-          <template v-if="!editing">
-            <p v-for="(line, i) in noticeView.lines" :key="i" class="muted">{{ line }}</p>
-            <div v-if="noticeView.tags.length" class="notice-tags">
-              <span v-for="t in noticeView.tags" :key="t" class="notice-tag">{{ t }}</span>
-            </div>
-          </template>
+      <figure class="home-figure">
+        <RouterLink class="home-frame" to="/wall" aria-label="浏览图墙">
+          <img
+            v-if="cover"
+            :src="cover.src"
+            :alt="cover.alt"
+            decoding="async"
+          >
+          <div v-else class="home-frame__empty">
+            <span>{{ loading ? '加载中…' : '暂无封面' }}</span>
+          </div>
+        </RouterLink>
+        <figcaption class="home-figure__cap">
+          <span class="home-figure__name">{{ (cover && cover.caption) || '图墙' }}</span>
+          <RouterLink class="home-figure__more" to="/wall">图墙 →</RouterLink>
+        </figcaption>
+      </figure>
+    </section>
 
-          <!-- 编辑态 -->
-          <div v-else class="notice-editor">
-            <input v-model="draft.title" class="notice-input" placeholder="标题">
-            <textarea v-model="draft.body" class="notice-input" rows="6" placeholder="正文，一行一段" />
-            <input v-model="draft.tags" class="notice-input" placeholder="标签，逗号分隔">
-            <div class="notice-editor__actions">
-              <button class="btn btn--primary btn--sm" type="button" :disabled="saving" @click="saveEdit">
-                {{ saving ? '保存中…' : '保存' }}
-              </button>
-              <button class="btn btn--ghost btn--sm" type="button" @click="editing = false">取消</button>
-            </div>
+    <!-- ================= 随手记 ================= -->
+    <article class="home-note reveal" style="--d:.08s">
+      <div class="home-note__head">
+        <div class="home-note__title-wrap">
+          <h3 class="home-note__title">{{ noticeView.title }}</h3>
+          <span v-if="offline" class="home-note__offline">离线</span>
+        </div>
+        <button
+          v-if="canEdit && !editing"
+          class="btn btn--sm"
+          type="button"
+          @click="startEdit"
+        >
+          编辑
+        </button>
+      </div>
+
+      <div class="home-note__body">
+        <template v-if="!editing">
+          <p v-for="(line, i) in noticeView.lines" :key="i" class="home-note__line">{{ line }}</p>
+          <div v-if="noticeView.tags.length" class="notice-tags">
+            <span v-for="t in noticeView.tags" :key="t" class="notice-tag">{{ t }}</span>
+          </div>
+        </template>
+
+        <div v-else class="notice-editor">
+          <input v-model="draft.title" class="notice-input" placeholder="标题">
+          <textarea v-model="draft.body" class="notice-input" rows="5" placeholder="正文，一行一段" />
+          <input v-model="draft.tags" class="notice-input" placeholder="标签，逗号分隔">
+          <div class="notice-editor__actions">
+            <button class="btn btn--primary btn--sm" type="button" :disabled="saving" @click="saveEdit">
+              {{ saving ? '保存中…' : '保存' }}
+            </button>
+            <button class="btn btn--ghost btn--sm" type="button" @click="editing = false">取消</button>
           </div>
         </div>
-      </article>
-    </div>
+      </div>
+    </article>
   </div>
 </template>
 
 <style scoped>
-/* 只补原 CSS 里没有的、本次迁移新增的几个类，其余样式全部沿用全局 style.css */
-.recent-list {
+.home-sheet {
+  max-width: 960px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 20px;
 }
-.recent-item {
-  display: flex;
+
+/* ---------------- 左文右图名片 ---------------- */
+.home-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr);
+  gap: 36px;
   align-items: center;
-  gap: 10px;
-  padding: 7px 8px;
-  margin: 0 -8px;
-  border-radius: var(--radius-sm);
-  text-decoration: none;
-  color: inherit;
-  transition: background-color 0.16s ease-out;
+  padding: 36px 40px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
 }
-.recent-item:hover {
-  background: var(--accent-soft);
-}
-.recent-item img {
-  width: 48px;
-  height: 48px;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-soft);
-  background: var(--card-2);
-  flex: 0 0 auto;
-}
-.recent-item__meta {
+
+.home-bio {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.recent-item__name {
-  font-size: 13px;
+
+.home-bio__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.home-bio__dot {
+  opacity: 0.5;
+}
+
+.home-bio__title {
+  font-family: var(--font-serif);
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
   color: var(--text);
+}
+
+.home-bio__text {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.85;
+  color: var(--text-2);
+  max-width: 40ch;
+}
+
+.home-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 20px;
+}
+.home-tag {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-soft);
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.home-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+/* ---------------- 右侧封面相框 ---------------- */
+.home-figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.home-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--card-2);
+  transition: border-color 0.2s var(--ease);
+}
+.home-frame:hover {
+  border-color: var(--accent-line);
+}
+.home-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.home-frame__empty {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.home-figure__cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.home-figure__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.recent-item__size {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-  margin-top: 1px;
+.home-figure__more {
+  flex: none;
+  color: var(--text-2);
+  transition: color 0.16s var(--ease);
 }
+.home-figure__more:hover {
+  color: var(--accent);
+}
+
+/* ---------------- 随手记 ---------------- */
+.home-note {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  padding: 24px 32px 26px;
+}
+
+.home-note__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.home-note__title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.home-note__title {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+}
+.home-note__offline {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.home-note__body {
+  padding-top: 16px;
+}
+.home-note__line {
+  font-size: 14px;
+  line-height: 1.9;
+  color: var(--text-2);
+}
+.home-note__line + .home-note__line {
+  margin-top: 8px;
+}
+
 .notice-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .notice-tag {
   font-family: var(--mono);
@@ -293,6 +421,7 @@ onMounted(load)
   background: var(--bg);
   color: var(--text-2);
 }
+
 .notice-editor {
   display: flex;
   flex-direction: column;
@@ -301,7 +430,7 @@ onMounted(load)
 .notice-input {
   width: 100%;
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
   line-height: 1.7;
   padding: 9px 11px;
   border-radius: var(--radius);
@@ -319,16 +448,42 @@ onMounted(load)
   border-color: var(--accent-line);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.card__body > .muted {
-  color: var(--text-2);
-  font-size: 13.5px;
-  line-height: 1.9;
-}
-.card__body > .muted + .muted {
-  margin-top: 8px;
-}
 .notice-editor__actions {
   display: flex;
   gap: 8px;
+  margin-top: 4px;
+}
+
+:global(html.no-glow) .home-card,
+:global(html.no-glow) .home-note {
+  box-shadow: none;
+}
+
+/* ---------------- 响应式 ---------------- */
+@media (max-width: 900px) {
+  .home-card {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 26px 22px;
+  }
+  .home-note {
+    padding: 20px 22px 22px;
+  }
+}
+
+@media (max-width: 600px) {
+  .home-sheet {
+    gap: 16px;
+  }
+  .home-card {
+    padding: 22px 18px;
+    gap: 20px;
+  }
+  .home-bio__title {
+    font-size: 26px;
+  }
+  .home-note {
+    padding: 18px 18px 20px;
+  }
 }
 </style>
