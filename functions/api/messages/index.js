@@ -67,7 +67,7 @@ export async function onRequestGet({ request, env }) {
   const p = new URL(request.url).searchParams;
   const limit = Math.min(50, Math.max(1, parseInt(p.get('limit'), 10) || 20));
   const offset = Math.max(0, parseInt(p.get('offset'), 10) || 0);
-  const withContact = isAuthorized(request, env, new URL(request.url));
+  const withContact = await isAuthorized(request, env);
 
   try {
     const [listRes, cntRes] = await env.DB.batch([
@@ -83,7 +83,7 @@ export async function onRequestGet({ request, env }) {
     return json({ ok: true, items, total, limit, offset });
   } catch (e) {
     /* 匿名访客只看到笼统提示 */
-    const authed = isAuthorized(request, env, new URL(request.url));
+    const authed = await isAuthorized(request, env);
     return json(
       errorBody(authed, 'query_failed', e, '如果提示 no such table: messages，去 D1 控制台执行一次 schema.sql 里的 messages 建表语句'),
       500

@@ -1,34 +1,53 @@
 /* ============================================================================
- *  api.js —— 前端访问后端的唯一出口（原 assets/js/api.js 的模块化版本）
+ *  api.js —— 前端访问后端的唯一出口
  *
- *  行为与原来保持一致：
- *    · 配置存在 localStorage 的 izakaya.server，base 留空 = 同源
- *    · 自动带 Authorization: Bearer <token>
+ *  鉴权机制：
+ *    · 浏览器端使用服务端签发的 HttpOnly + SameSite=Strict 会话 Cookie
+ *    · 不在 localStorage / sessionStorage 存储明文口令（启动时自动清理旧缓存）
+ *    · 仅保留可选的 API base 配置（留空 = 同源）
  *    · 20 秒超时，错误统一成 err.status / err.data
- *    · 上传走 XHR（要 upload.onprogress 报进度）
+ *    · 上传走 XHR（要 upload.onprogress 报进度，支持超时与 AbortSignal）
  * ==========================================================================*/
 
+import { ref } from 'vue'
 import { Store } from './store'
 
 const CONF_KEY = 'server'
 const TIMEOUT = 20000
 
+/** 当前浏览器是否持有有效的 HttpOnly 会话 Cookie（由 /api/auth/me 与 login/logout 维护） */
+export const authState = ref(false)
+
+/* 迁移清理：彻底抹掉旧版本留在 localStorage 里的明文口令与旧 sessionStorage 假锁 */
+;(function scrubLegacyToken() {
+  try {
+    const c = Store.get(CONF_KEY, null)
+    if (c && typeof c === 'object' && 'token' in c) {
+      const next = Object.assign({}, c)
+      delete next.token
+      if (next.base) Store.set(CONF_KEY, next)
+      else Store.remove(CONF_KEY)
+    }
+    sessionStorage.removeItem('izakaya.unlocked')
+  } catch { /* ignore */ }
+})()
+
 export function conf() {
   const c = Store.get(CONF_KEY, {}) || {}
   return {
     base: String(c.base || '').replace(/\/+$/, ''),
-    token: String(c.token || ''),
   }
 }
 
 export function saveConf(patch) {
-  const next = Object.assign(conf(), patch || {})
-  Store.set(CONF_KEY, next)
+  const next = { base: String((patch && patch.base) || '').trim().replace(/\/+$/, '') }
+  if (next.base) Store.set(CONF_KEY, next)
+  else Store.remove(CONF_KEY)
   return next
 }
 
 export function isConfigured() {
-  return !!conf().token
+  return authState.value
 }
 
 function url(path) {
@@ -50,7 +69,6 @@ function withTimeout(promise, ms) {
 async function req(path, opts = {}) {
   const c = conf()
   const headers = {}
-  if (c.token) headers['Authorization'] = 'Bearer ' + c.token
 
   let payload
   if (opts.form) {
@@ -64,6 +82,7 @@ async function req(path, opts = {}) {
     method: opts.method || 'GET',
     headers,
     body: payload,
+    credentials: c.base ? 'include' : 'same-origin',
   })
 
   const res = await withTimeout(run, opts.timeout || TIMEOUT)
@@ -77,12 +96,44 @@ async function req(path, opts = {}) {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && !opts.skipAuthReset) {
+      authState.value = false
+    }
     const err = new Error((data && (data.message || data.error)) || 'HTTP ' + res.status)
     err.status = res.status
     err.data = data
     throw err
   }
   return data
+}
+
+export async function refreshAuth() {
+  try {
+    const d = await req('/api/auth/me', { timeout: 10000, skipAuthReset: true })
+    authState.value = !!(d && d.authenticated)
+  } catch {
+    /* 网络离线时不强行改动当前状态 */
+  }
+  return authState.value
+}
+
+export async function login(token) {
+  const d = await req('/api/auth/login', {
+    method: 'POST',
+    body: { token },
+    timeout: 15000,
+    skipAuthReset: true,
+  })
+  authState.value = !!(d && d.ok)
+  return d
+}
+
+export async function logout() {
+  try {
+    await req('/api/auth/logout', { method: 'POST', timeout: 10000, skipAuthReset: true })
+  } finally {
+    authState.value = false
+  }
 }
 
 export function upload(files, meta, onProgress, opts = {}) {
@@ -111,8 +162,7 @@ export function upload(files, meta, onProgress, opts = {}) {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url('/api/upload'))
     xhr.timeout = timeout
-    const token = conf().token
-    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token)
+    if (conf().base) xhr.withCredentials = true
 
     const onAbortSignal = () => xhr.abort()
     const cleanup = () => {
@@ -133,6 +183,7 @@ export function upload(files, meta, onProgress, opts = {}) {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(data)
       } else {
+        if (xhr.status === 401) authState.value = false
         const err = new Error((data && (data.message || data.error)) || 'HTTP ' + xhr.status)
         err.status = xhr.status
         err.data = data
@@ -163,7 +214,11 @@ export const Api = {
   conf,
   save: saveConf,
   url,
+  authState,
   isConfigured,
+  refreshAuth,
+  login,
+  logout,
 
   fileUrl,
   health: () => req('/api/health', { timeout: 15000 }),

@@ -417,7 +417,7 @@ onBeforeUnmount(() => {
 
     <!-- 模式提示 -->
     <div v-if="!configured" class="notice notice--warn">
-      未填写口令，当前仅本地预览。到「设置」验证后即可上传。
+      尚未登录，当前仅本地预览。到「设置 → 站点权限」登录后即可上传。
     </div>
 
     <!-- 图片 / 音频 切换 -->

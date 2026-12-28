@@ -1,55 +1,54 @@
 /**
  * functions/_middleware.js
  * ---------------------------------------------------------------------------
- * 根级中间件，因为 _routes.json 只让 /api/* 触发 Functions，
- * 所以这里实际只服务于 API 请求。
- *
- * 干两件事：
- *   1) 写操作（POST / PATCH / DELETE）必须带对口令，否则 401
- *   2) 给所有 API 响应加上 Cache-Control: no-store，避免浏览器缓存接口结果
+ * 根级中间件（仅服务于 /api/*）：
+ *   1) 写操作（POST / PATCH / PUT / DELETE）强制同源 CSRF 检查 + 身份校验
+ *      - 白名单：POST /api/messages（访客留言，端点内自带蜜罐与限流）
+ *               POST /api/auth/login（端点内自带口令校验与防爆破限流）
+ *               POST /api/auth/logout（清会话 Cookie）
+ *   2) 默认给所有 API 响应加上 Cache-Control: no-store
  * ---------------------------------------------------------------------------
  */
 
-import { isAuthorized, tokenFrom, expectedToken } from './_lib/auth.js';
+import { isAuthorized, isSameOriginWrite, expectedToken } from './_lib/auth.js';
+
+const json = (data, status) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
 
 export async function onRequest(context) {
   const { request, env, next } = context;
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
-
-  /* 只有写操作需要口令；GET 是公开的读取 */
   const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(method);
-
-  /* ★ 留言板是唯一允许匿名写入的接口。
-     这里的例外必须收得足够窄：只放行 POST /api/messages，
-     DELETE /api/messages/:id 仍然要口令。
-     防刷逻辑写在端点自己里面（见 functions/api/messages/index.js）。 */
   const path = url.pathname.replace(/\/+$/, '');
+
+  const isAuthEndpoint = method === 'POST' && (path === '/api/auth/login' || path === '/api/auth/logout');
   const isPublicWrite = method === 'POST' && path === '/api/messages';
 
-  if (isWrite && !isPublicWrite && !isAuthorized(request, env, url)) {
-    /* 三种失败原因分开说。原来只有「口令不正确」一句，
-       导致「云端压根没配」「客户端没带」「值不一致」看起来一模一样，
-       排查时只能盲猜。现在按实际情况给不同的 error 码和提示。 */
-    const configured = expectedToken(env).length > 0;
-    const sent = tokenFrom(request, url).length > 0;
+  if (isWrite && !isPublicWrite) {
+    /* 同源检查：防跨站伪造写请求（CSRF） */
+    if (!isSameOriginWrite(request, url)) {
+      return json({ ok: false, error: 'csrf_blocked', message: '跨站写请求已被拒绝' }, 403);
+    }
 
-    const error = !configured ? 'token_not_configured' : sent ? 'token_mismatch' : 'token_missing';
-    const message = !configured
-      ? '云端还没有配置 SITE_TOKEN 环境变量，写操作已被拒绝（这是安全默认值）。'
-      : sent
-        ? '口令与云端 SITE_TOKEN 不一致。请确认两边完全相同：不要带空格、换行，也不要连 "Bearer " 一起粘。'
-        : '这个请求没有带上口令。请到「设置 → 服务端 / API」填好 SITE_TOKEN（换过浏览器或清过缓存后需要重新填）。';
-
-    return new Response(
-      JSON.stringify({ ok: false, error, message }),
-      { status: 401, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } }
-    );
+    if (!isAuthEndpoint) {
+      const authed = await isAuthorized(request, env);
+      if (!authed) {
+        const configured = expectedToken(env).length > 0;
+        const message = configured
+          ? '未登录或会话已过期，请先到「设置 → 站点权限」登录。'
+          : '云端尚未配置 SITE_TOKEN，写操作已关闭。';
+        return json({ ok: false, error: 'unauthorized', message }, 401);
+      }
+    }
   }
 
   const res = await next();
 
-  /* 默认给 API 响应关掉缓存；但图片路由自己设了长缓存，别覆盖它 */
+  /* 默认给 API 响应关掉缓存；但公开图片路由自己设了长缓存，别覆盖它 */
   const headers = new Headers(res.headers);
   if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'no-store');
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });

@@ -168,7 +168,7 @@ async function uploadOne(it, idx, total, signal) {
 async function runBatch(targets) {
   if (uploading.value || !targets.length) return
   if (!Api.isConfigured()) {
-    toast('未填写口令，请先到「设置」验证', 'error')
+    toast('尚未登录，请先到「设置 → 站点权限」登录', 'error')
     return
   }
 

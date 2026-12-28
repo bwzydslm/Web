@@ -106,7 +106,7 @@ export async function onRequestGet(context) {
     return res;
   } catch (e) {
     /* 匿名访客只看到笼统提示 */
-    const authed = isAuthorized(context.request, env, new URL(context.request.url));
+    const authed = await isAuthorized(context.request, env);
     return json(errorBody(authed, 'query_failed', e, '如果提示 no such table，说明要重新执行一次 schema.sql'), 500, 'no-store');
   }
 }

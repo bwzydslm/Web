@@ -79,3 +79,14 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX IF NOT EXISTS idx_messages_created ON messages (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_ip      ON messages (ip_hash, created_at);
+
+-- ============================================================================
+--  登录防爆破计数：按 IP 哈希记录失败次数与冷却截止时间（不存原始 IP）
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS auth_attempts (
+  ip_hash      TEXT    PRIMARY KEY,
+  fails        INTEGER NOT NULL DEFAULT 0,
+  first_at     INTEGER NOT NULL,
+  locked_until INTEGER NOT NULL DEFAULT 0
+);

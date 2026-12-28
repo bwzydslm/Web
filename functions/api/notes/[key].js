@@ -42,7 +42,7 @@ export async function onRequestGet({ request, env, params }) {
     return json({ ok: true, note: toNote(row) }); // 没有内容时 note 为 null，前端会退回默认文案
   } catch (e) {
     /* 匿名访客只看到笼统提示 */
-    const authed = isAuthorized(request, env, new URL(request.url));
+    const authed = await isAuthorized(request, env);
     return json(
       errorBody(authed, 'query_failed', e, '如果提示 no such table: notes，说明要重新执行一次 schema.sql'),
       500

@@ -43,7 +43,7 @@ export async function onRequestGet({ request, env }) {
   }
 
   const url = new URL(request.url);
-  const includePrivate = url.searchParams.get('all') === '1' && isAuthorized(request, env, url);
+  const includePrivate = url.searchParams.get('all') === '1' && (await isAuthorized(request, env));
 
   try {
     const sql =
@@ -55,7 +55,7 @@ export async function onRequestGet({ request, env }) {
     return json({ ok: true, items: (res.results || []).map(toTrack) });
   } catch (e) {
     /* 匿名访客只看到笼统提示，别把 D1 原始报错漏出去 */
-    const authed = isAuthorized(request, env, url);
+    const authed = await isAuthorized(request, env);
     return json(
       errorBody(authed, 'query_failed', e, '如果提示 no such table: tracks，去 D1 控制台重新执行一次 schema.sql'),
       500

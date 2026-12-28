@@ -55,9 +55,9 @@ export async function onRequestGet({ request, env }) {
   const limit = Math.min(MAX_LIMIT, Math.max(1, int(p.get('limit'), 60)));
   const offset = Math.max(0, int(p.get('offset'), 0));
 
-  /* 私密图片只有在带正确口令（all=1）时才一起返回 */
+  /* 私密图片只有在带正确口令或会话（all=1）时才一起返回 */
   const includePrivate =
-    p.get('all') === '1' && isAuthorized(request, env, new URL(request.url));
+    p.get('all') === '1' && (await isAuthorized(request, env));
 
   const where = [];
   const binds = [];
@@ -103,7 +103,7 @@ export async function onRequestGet({ request, env }) {
     });
   } catch (e) {
     /* 匿名访客只看到笼统提示，别把 D1 原始报错（表名/SQL）漏出去 */
-    const authed = isAuthorized(request, env, new URL(request.url));
+    const authed = await isAuthorized(request, env);
     return json(
       errorBody(authed, 'query_failed', e, '如果提示 no such table: images，说明还没执行 schema.sql'),
       500

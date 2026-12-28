@@ -12,8 +12,7 @@
 import { isAuthorized } from '../_lib/auth.js';
 
 export async function onRequestGet({ request, env }) {
-  const url = new URL(request.url);
-  const detailed = isAuthorized(request, env, url);
+  const detailed = await isAuthorized(request, env);
 
   const out = {
     ok: true,

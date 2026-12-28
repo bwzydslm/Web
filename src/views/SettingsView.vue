@@ -11,7 +11,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import config from '../config'
-import Api from '../lib/api'
+import Api, { authState } from '../lib/api'
 import { Store } from '../lib/store'
 import { useSetting } from '../lib/prefs'
 import {
@@ -69,20 +69,16 @@ const showFooter = useSetting('ui.showFooter', true)
 
 /* ---------------- 服务端 / API ---------------- */
 const apiBase = ref('')
-const apiToken = ref('')
 const apiStatus = ref('')
 
-/* 粘贴口令时的隐形陷阱，这两个肉眼几乎看不出来：
-   · 从别处复制常把 "Bearer " 前缀一起带进来 → 发出去成了 "Bearer Bearer xxx"
-   · 密码管理器/面板可能带首尾空格或换行
-   统一在这里清掉，服务端那边也做了同样的兜底。 */
+/* 粘贴口令时的隐形陷阱：多余 Bearer 前缀、首尾空格/换行 */
 function normalizeToken(raw) {
   return String(raw == null ? '' : raw).trim().replace(/^bearer\s+/i, '').trim()
 }
 
 /* 仍然可能有问题的输入：全角字符（中文输入法打的）、中间夹空格 */
 const tokenWarning = computed(() => {
-  const v = String(apiToken.value || '')
+  const v = String(gateInput.value || '')
   if (!v) return ''
   if (/[\u3000-\u303f\uff01-\uff60]/.test(v)) return '⚠ 口令里有全角字符，可能是中文输入法打出来的'
   if (/\s/.test(v.trim())) return '⚠ 口令中间有空格'
@@ -92,14 +88,13 @@ const tokenWarning = computed(() => {
 function paintApiStatus() {
   const c = Api.conf()
   apiBase.value = c.base
-  apiToken.value = c.token
-  apiStatus.value = c.token ? '尚未验证' : '未填写口令'
+  apiStatus.value = authState.value ? '已通过安全会话登录' : '未登录'
 }
 
 const testing = ref(false)
 
 async function testConnection() {
-  Api.save({ base: apiBase.value.trim(), token: normalizeToken(apiToken.value) })
+  Api.save({ base: apiBase.value.trim() })
   testing.value = true
   apiStatus.value = '正在检测…'
   try {
@@ -108,7 +103,7 @@ async function testConnection() {
     const issues = []
     if (health.db !== 'ok') issues.push('数据库异常')
     if (health.bucket !== 'ok') issues.push('存储未配置')
-    if (!check.ok) issues.push('口令未通过验证')
+    if (!check.ok) issues.push('会话未通过验证')
     apiStatus.value = issues.length ? issues.join(' · ') : '连接正常'
     toast('连接成功', 'success')
   } catch (e) {
@@ -120,92 +115,45 @@ async function testConnection() {
 }
 
 function saveApi() {
-  const token = normalizeToken(apiToken.value)
-  Api.save({ base: apiBase.value.trim(), token })
-  apiToken.value = token
-  toast('已保存服务端配置', 'success')
+  Api.save({ base: apiBase.value.trim() })
+  toast('已保存 API 地址', 'success')
   paintApiStatus()
 }
 
-/* ---------------- 口令门 ---------------- */
-const UNLOCK_KEY = 'izakaya.unlocked'
-const unlocked = ref(false)
+/* ---------------- 站点权限（HttpOnly 会话登录 / 退出） ---------------- */
+const unlocked = authState
 const gateInput = ref('')
 const gateStatus = ref('')
 const verifying = ref(false)
-const hasSavedToken = ref(false)
 
-function isUnlocked() {
-  try { return sessionStorage.getItem(UNLOCK_KEY) === '1' } catch { return false }
-}
-
-function setUnlocked(on) {
-  try {
-    if (on) sessionStorage.setItem(UNLOCK_KEY, '1')
-    else sessionStorage.removeItem(UNLOCK_KEY)
-  } catch { /* ignore */ }
-}
-
-async function verifyToken(rawToken) {
-  const value = normalizeToken(rawToken)
+async function tryUnlock() {
+  const value = normalizeToken(gateInput.value)
   if (!value) { gateStatus.value = '请输入口令'; return }
 
   verifying.value = true
   gateStatus.value = '验证中…'
   try {
-    const res = await fetch(Api.url('/api/auth/check'), {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + value },
-    })
-
-    if (res.ok) {
-      Api.save({ token: value })
-      setUnlocked(true)
-      unlocked.value = true
-      hasSavedToken.value = true
-      gateInput.value = ''
-      gateStatus.value = ''
-      paintApiStatus()
-      toast('已验证', 'success')
-    } else if (res.status === 401) {
-      gateStatus.value = '口令不正确'
-    } else {
-      gateStatus.value = '验证失败（HTTP ' + res.status + '）'
-    }
+    await Api.login(value)
+    gateInput.value = ''
+    gateStatus.value = ''
+    paintApiStatus()
+    toast('登录成功（7 天有效）', 'success')
   } catch (e) {
-    gateStatus.value = '网络错误：' + e.message
+    gateStatus.value = (e && e.message) || '登录失败'
   } finally {
     verifying.value = false
   }
 }
 
-function tryUnlock() {
-  return verifyToken(gateInput.value)
-}
-
-function tryUnlockSaved() {
-  const saved = Api.conf().token
-  if (!saved) { gateStatus.value = '本机尚未保存口令'; return }
-  return verifyToken(saved)
-}
-
-function lock() {
-  setUnlocked(false)
-  unlocked.value = false
-  hasSavedToken.value = Api.isConfigured()
-  toast('已锁定', 'info')
+async function lock() {
+  await Api.logout()
+  paintApiStatus()
+  toast('已退出登录', 'info')
 }
 
 /* ---------------- 数据管理 ---------------- */
-/** 导出/展示前把口令打码 —— 明文不该出现在文件里 */
 function safeStoreAll() {
-  const data = Store.all()
-  if (data.server && typeof data.server === 'object') {
-    data.server = Object.assign({}, data.server, {
-      token: data.server.token ? '***' : '',
-    })
-  }
-  return data
+  return Store.all()
 }
 
 function viewData() {
@@ -258,9 +206,8 @@ function onImportChange(e) {
 }
 
 /* ---------------- 生命周期 ---------------- */
-onMounted(() => {
-  unlocked.value = isUnlocked()
-  hasSavedToken.value = Api.isConfigured()
+onMounted(async () => {
+  await Api.refreshAuth()
   paintApiStatus()
 })
 </script>
@@ -469,50 +416,44 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- ================= 站点权限（口令门） ================= -->
+    <!-- ================= 站点权限（HttpOnly 会话登录） ================= -->
     <section v-if="!unlocked" class="card">
       <div class="card__head">
         <span class="card__title">站点权限</span>
-        <span class="card__hint">已锁定</span>
+        <span class="card__hint">未登录</span>
       </div>
 
       <div class="row row--stack-sm">
         <div class="row__main">
-          <div class="row__label">口令验证</div>
+          <div class="row__label">管理员登录</div>
           <div v-if="gateStatus" class="row__desc gate-status">{{ gateStatus }}</div>
-          <div v-else-if="hasSavedToken" class="row__desc">本机已保存口令，验证后展开管理项</div>
+          <div v-else class="row__desc">口令仅用于签发 HttpOnly 会话，不会存入本地存储</div>
         </div>
-        <div class="row__ctrl gate-ctrl">
-          <input
-            v-model="gateInput"
-            class="input gate-input"
-            type="password"
-            autocomplete="off"
-            placeholder="输入站点口令"
-            @keydown.enter="tryUnlock"
-          >
-          <button class="btn btn--primary" type="button" :disabled="verifying" @click="tryUnlock">
-            {{ verifying ? '验证中…' : '验证' }}
-          </button>
-          <button
-            v-if="hasSavedToken && !gateInput"
-            class="btn"
-            type="button"
-            :disabled="verifying"
-            @click="tryUnlockSaved"
-          >
-            使用已存口令
-          </button>
+        <div class="row__ctrl row__ctrl--field">
+          <div class="gate-ctrl">
+            <input
+              v-model="gateInput"
+              class="input gate-input"
+              type="password"
+              autocomplete="current-password"
+              placeholder="输入站点口令"
+              @keydown.enter="tryUnlock"
+            >
+            <button class="btn btn--primary" type="button" :disabled="verifying" @click="tryUnlock">
+              {{ verifying ? '验证中…' : '登录' }}
+            </button>
+          </div>
+          <div v-if="tokenWarning" class="field-warn">{{ tokenWarning }}</div>
         </div>
       </div>
     </section>
 
-    <!-- ================= 验证通过后 ================= -->
+    <!-- ================= 登录后 ================= -->
     <template v-if="unlocked">
       <section class="card">
         <div class="card__head">
           <span class="card__title">服务端 / API</span>
-          <button class="btn btn--sm btn--ghost" type="button" @click="lock">锁定</button>
+          <button class="btn btn--sm btn--ghost" type="button" @click="lock">退出登录</button>
         </div>
 
         <div class="row row--stack-sm">
@@ -527,25 +468,14 @@ onMounted(() => {
 
         <div class="row row--stack-sm">
           <div class="row__main">
-            <div class="row__label">站点口令</div>
-            <div class="row__desc">只保存在本机浏览器</div>
-          </div>
-          <div class="row__ctrl row__ctrl--field">
-            <input v-model="apiToken" class="input" type="password" placeholder="输入站点口令">
-            <div v-if="tokenWarning" class="field-warn">{{ tokenWarning }}</div>
-          </div>
-        </div>
-
-        <div class="row row--stack-sm">
-          <div class="row__main">
-            <div class="row__label">连接状态</div>
+            <div class="row__label">会话状态</div>
             <div class="row__desc">{{ apiStatus }}</div>
           </div>
           <div class="row__ctrl">
             <button class="btn" type="button" :disabled="testing" @click="testConnection">
               {{ testing ? '检测中…' : '测试连接' }}
             </button>
-            <button class="btn btn--primary" type="button" @click="saveApi">保存</button>
+            <button class="btn btn--primary" type="button" @click="saveApi">保存地址</button>
           </div>
         </div>
 
@@ -565,7 +495,7 @@ onMounted(() => {
         <div class="row row--stack-sm">
           <div class="row__main">
             <div class="row__label">配置备份</div>
-            <div class="row__desc">导出或导入 JSON 配置（口令自动打码）</div>
+            <div class="row__desc">导出或导入 JSON 偏好配置</div>
           </div>
           <div class="row__ctrl">
             <button class="btn" type="button" @click="exportSettings">导出设置</button>
@@ -618,14 +548,14 @@ onMounted(() => {
 }
 
 .gate-ctrl {
-  flex: 1 1 260px;
-  max-width: 440px;
-  justify-content: flex-end;
-  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
 }
 
 .gate-input {
-  flex: 1 1 180px;
+  flex: 1 1 160px;
   min-width: 0;
 }
 

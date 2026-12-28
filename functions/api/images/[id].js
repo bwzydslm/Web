@@ -45,7 +45,7 @@ export async function onRequestGet({ request, env, params }) {
   const row = await loadRow(env, params.id);
   if (!row) return json({ ok: false, error: 'not_found' }, 404);
 
-  if (row.visibility !== 'public' && !isAuthorized(request, env, new URL(request.url))) {
+  if (row.visibility !== 'public' && !(await isAuthorized(request, env))) {
     return json({ ok: false, error: 'not_found' }, 404); // 私密图对外一律装成不存在
   }
   return json({ ok: true, item: toItem(row) });

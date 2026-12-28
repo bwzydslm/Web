@@ -34,7 +34,7 @@ const source = ref('local')               // local | server
 const raw = ref([])
 const offset = ref(0)
 const total = ref(0)
-const canWrite = ref(false)
+const canWrite = computed(() => source.value === 'server' && isConfigured())
 const loading = ref(false)
 
 const noticeText = ref('')
@@ -100,7 +100,6 @@ async function loadServer(append) {
   offset.value = (append ? offset.value : 0) + items.length
   raw.value = append ? raw.value.concat(items) : items
   source.value = 'server'
-  canWrite.value = isConfigured()
 }
 
 function loadLocalData() {
@@ -108,7 +107,6 @@ function loadLocalData() {
   total.value = raw.value.length
   offset.value = raw.value.length
   source.value = 'local'
-  canWrite.value = false
 }
 
 async function refresh(append = false) {

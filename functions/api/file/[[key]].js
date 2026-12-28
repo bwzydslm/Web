@@ -21,7 +21,7 @@
 import { isAuthorized } from '../../_lib/auth.js';
 
 /** 从 R2 取对象并组装响应（含 Range / 304 / HEAD） */
-async function fromBucket(env, key, request) {
+async function fromBucket(env, key, request, isPrivate = false) {
   let rangeHeader = request.headers.get('range');
   let obj;
 
@@ -39,7 +39,10 @@ async function fromBucket(env, key, request) {
   obj.writeHttpMetadata(headers);
   headers.set('etag', obj.httpEtag);
   headers.set('Accept-Ranges', 'bytes');
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set(
+    'Cache-Control',
+    isPrivate ? 'private, no-store' : 'public, max-age=31536000, immutable'
+  );
   /* 安全头：public/_headers 只对静态资源生效，管不到 Functions 响应，这里得自己加。
      nosniff 防浏览器猜 MIME；CSP sandbox 让 SVG/HTML 被直接打开时脚本不执行
      （以 <img>/<audio> 嵌入时不受影响 —— 嵌入资源不应用自身响应的 CSP）。 */
@@ -93,10 +96,10 @@ export async function onRequestGet(context) {
     }
   }
 
-  /* ② 私密：口令校验 + 不缓存 */
+  /* ② 私密：口令/会话校验 + 严禁公共缓存 */
   if (isPrivate) {
-    if (!isAuthorized(request, env, url)) return new Response('Not found', { status: 404 });
-    return fromBucket(env, key, request);
+    if (!(await isAuthorized(request, env))) return new Response('Not found', { status: 404 });
+    return fromBucket(env, key, request, true);
   }
 
   /* ③ 公开：先看边缘缓存（Range 请求不进缓存，切片是定制的） */

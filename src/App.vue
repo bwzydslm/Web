@@ -16,6 +16,7 @@ import config from './config'
 import { applyAccent, applyMode, themePref } from './lib/theme'
 import { useSetting } from './lib/prefs'
 import { loadPlaylist } from './lib/music'
+import Api from './lib/api'
 import { navigating } from './router'
 import { closeDrawer, drawerOpen, installDrawerGesture } from './lib/drawer'
 
@@ -56,7 +57,8 @@ onMounted(() => {
   applyAccent()
   applyMode(themePref.value)
 
-  /* 侧栏播放器在任何页面都要有数据，所以在壳层就把歌单拉起来 */
+  /* 同步 HttpOnly 会话登录态 & 侧栏歌单 */
+  Api.refreshAuth()
   loadPlaylist()
 
   document.addEventListener('keydown', onKeydown)
