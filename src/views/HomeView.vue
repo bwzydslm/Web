@@ -18,6 +18,7 @@ const home = config.home
 const socials = config.footer.social || []
 
 const recent = ref([])
+const moments = ref([])
 const notice = ref(null)
 const loading = ref(true)
 const offline = ref(false)
@@ -69,12 +70,19 @@ const canEdit = computed(() => {
   return true
 })
 
+function fmtMomentDate(ts) {
+  if (!ts) return ''
+  const d = new Date(ts)
+  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
+}
+
 async function load() {
   loading.value = true
   try {
     const d = await Api.home()
     if (d && d.ok) {
       recent.value = d.recent || []
+      moments.value = d.moments || []
       notice.value = d.notice || null
       offline.value = false
     }
@@ -173,21 +181,43 @@ onMounted(load)
       </figure>
     </section>
 
-    <!-- ================= 随手记 ================= -->
-    <article class="home-note reveal" style="--d:.08s">
+    <!-- ================= 碎碎念 / 随手记 ================= -->
+    <article v-if="moments.length" class="home-note reveal" style="--d:.08s">
+      <div class="home-note__head">
+        <div class="home-note__title-wrap">
+          <h3 class="home-note__title">碎碎念</h3>
+        </div>
+        <RouterLink class="home-figure__more" to="/moments">全部 →</RouterLink>
+      </div>
+
+      <div class="home-moments">
+        <div v-for="m in moments" :key="m.id" class="home-moment">
+          <time class="home-moment__time">{{ fmtMomentDate(m.ts) }}</time>
+          <p class="home-moment__text">{{ m.content }}</p>
+          <div v-if="m.tags && m.tags.length" class="notice-tags">
+            <span v-for="t in m.tags" :key="t" class="notice-tag">#{{ t }}</span>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article v-else class="home-note reveal" style="--d:.08s">
       <div class="home-note__head">
         <div class="home-note__title-wrap">
           <h3 class="home-note__title">{{ noticeView.title }}</h3>
           <span v-if="offline" class="home-note__offline">离线</span>
         </div>
-        <button
-          v-if="canEdit && !editing"
-          class="btn btn--sm"
-          type="button"
-          @click="startEdit"
-        >
-          编辑
-        </button>
+        <div class="home-note__head-acts">
+          <RouterLink class="home-figure__more" to="/moments">碎碎念 →</RouterLink>
+          <button
+            v-if="canEdit && !editing"
+            class="btn btn--sm"
+            type="button"
+            @click="startEdit"
+          >
+            编辑
+          </button>
+        </div>
       </div>
 
       <div class="home-note__body">
@@ -391,6 +421,38 @@ onMounted(load)
   font-family: var(--mono);
   font-size: 10.5px;
   color: var(--muted);
+}
+.home-note__head-acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-moments {
+  display: flex;
+  flex-direction: column;
+}
+.home-moment {
+  padding-top: 16px;
+}
+.home-moment + .home-moment {
+  margin-top: 16px;
+  border-top: 1px solid var(--line-soft);
+}
+.home-moment__time {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.home-moment__text {
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .home-note__body {

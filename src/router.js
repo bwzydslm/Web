@@ -18,6 +18,12 @@ const routes = [
     meta: { title: '首页', desc: '欢迎回来', nav: 'home' },
   },
   {
+    path: '/moments',
+    name: 'moments',
+    component: () => import('./views/MomentsView.vue'),
+    meta: { title: '碎碎念', desc: '一些零碎的想法', nav: 'moments' },
+  },
+  {
     path: '/wall',
     name: 'wall',
     component: () => import('./views/WallView.vue'),

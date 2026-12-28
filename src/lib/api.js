@@ -253,6 +253,15 @@ export const Api = {
   },
   postMessage: (body) => req('/api/messages', { method: 'POST', body }),
   removeMessage: (id) => req('/api/messages/' + encodeURIComponent(id), { method: 'DELETE' }),
+
+  /* 碎碎念：GET 公开，POST / PATCH / DELETE 需要登录态 */
+  moments: (params) => {
+    const qs = new URLSearchParams(params || {}).toString()
+    return req('/api/moments' + (qs ? '?' + qs : ''))
+  },
+  postMoment: (body) => req('/api/moments', { method: 'POST', body }),
+  updateMoment: (id, patch) => req('/api/moments/' + encodeURIComponent(id), { method: 'PATCH', body: patch }),
+  removeMoment: (id) => req('/api/moments/' + encodeURIComponent(id), { method: 'DELETE' }),
 }
 
 export default Api

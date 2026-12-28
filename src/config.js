@@ -27,6 +27,7 @@ export default {
   /* ---------- 左侧导航 ---------- */
   nav: [
     { id: 'home',      label: '首页',   en: 'HOME',      icon: 'home',     to: '/' },
+    { id: 'moments',   label: '碎碎念', en: 'MOMENTS',   icon: 'feather',  to: '/moments' },
     { id: 'wall',      label: '图墙',   en: 'GALLERY',   icon: 'image',    to: '/wall' },
     { id: 'music',     label: '音乐',   en: 'MUSIC',     icon: 'music',    to: '/music' },
     { id: 'guestbook', label: '留言板', en: 'GUESTBOOK', icon: 'message',  to: '/guestbook' },

@@ -14,6 +14,7 @@
 #   2) 不能用「/* / 200」全量兜底 —— 会把 /assets/* 也重写掉，CSS/JS 全挂。
 
 # SPA 路由
+/moments         /  200
 /wall            /  200
 /music           /  200
 /guestbook       /  200

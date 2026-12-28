@@ -67,6 +67,25 @@ export async function onRequestGet(context) {
     const rows = (recentRes && recentRes.results) || [];
     const noteRow = noteRes && noteRes.results && noteRes.results[0];
 
+    /* 碎碎念最新 2 条：单独 try/catch，建表前不影响首页其余数据 */
+    let moments = [];
+    try {
+      const mRes = await env.DB.prepare(
+        'SELECT id, content, tags, pinned, created_at FROM moments ORDER BY pinned DESC, created_at DESC LIMIT 2'
+      ).all();
+      moments = ((mRes && mRes.results) || []).map(function (r) {
+        return {
+          id: r.id,
+          content: r.content,
+          tags: r.tags ? r.tags.split(',').filter(Boolean) : [],
+          pinned: !!r.pinned,
+          ts: r.created_at,
+        };
+      });
+    } catch {
+      moments = [];
+    }
+
     const res = json({
       ok: true,
       total: stat.total || 0,
@@ -82,6 +101,7 @@ export async function onRequestGet(context) {
           ts: r.created_at,
         };
       }),
+      moments,
       notice: noteRow
         ? {
             title: noteRow.title,

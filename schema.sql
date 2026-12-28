@@ -90,3 +90,18 @@ CREATE TABLE IF NOT EXISTS auth_attempts (
   first_at     INTEGER NOT NULL,
   locked_until INTEGER NOT NULL DEFAULT 0
 );
+
+-- ============================================================================
+--  碎碎念：轻量时间线（公开只读，登录态发布 / 编辑 / 删除）
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS moments (
+  id         TEXT    PRIMARY KEY,
+  content    TEXT    NOT NULL DEFAULT '',
+  tags       TEXT    NOT NULL DEFAULT '',   -- 逗号分隔，如 日常,灵感
+  pinned     INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_moments_created ON moments (pinned DESC, created_at DESC);

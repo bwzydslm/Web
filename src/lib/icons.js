@@ -8,6 +8,7 @@
 
 export const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9.5"/>',
+  feather: '<path d="M20 4c-5.5 0-10.5 3.8-12.2 9.2L5 20l6.8-2.8C17.2 15.5 20 10.5 20 4Z"/><path d="M14.5 9.5 5 20"/><path d="M10.5 14h5"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M4 17.5l4.8-4.3a1.6 1.6 0 0 1 2.2.1L15 17.5"/><path d="M14 14.6l1.7-1.6a1.6 1.6 0 0 1 2.2 0L20 15.2"/>',
   music: '<path d="M9 18V6.6l10-2v11.2"/><circle cx="6.5" cy="18" r="2.6"/><circle cx="16.5" cy="15.8" r="2.6"/>',
   upload: '<path d="M12 16V4.5"/><path d="M7.5 9 12 4.5 16.5 9"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
