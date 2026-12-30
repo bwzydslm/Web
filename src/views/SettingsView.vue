@@ -11,6 +11,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AppIcon from '../components/AppIcon.vue'
 import config from '../config'
+import petConfig, { requestMotionPermission, resetPetPrefs, usePetPrefs } from '../config/pet'
 import Api, { authState } from '../lib/api'
 import { Store } from '../lib/store'
 import { useSetting } from '../lib/prefs'
@@ -62,6 +63,40 @@ const COLUMN_OPTIONS = ['2', '3', '4', '5']
 const uploadAlbum = useSetting('upload.album', '未分类')
 
 const ALBUMS = ['未分类', '日常', '风景', '截图', '其他']
+
+/* ---------------- 桌面精灵 ---------------- */
+const pet = usePetPrefs()
+const PET_SCALES = [
+  { label: '小', value: '0.8' },
+  { label: '标准', value: '1' },
+  { label: '大', value: '1.25' },
+]
+
+function resetPetPos() {
+  window.dispatchEvent(new CustomEvent('pet:reset-pos'))
+  toast('已召唤回默认位置', 'info')
+}
+
+function restorePetDefaults() {
+  resetPetPrefs(pet)
+  window.dispatchEvent(new CustomEvent('pet:reset-pos'))
+  toast('桌面精灵参数已恢复默认', 'success')
+}
+
+async function onMotionToggle(e) {
+  const checked = !!(e.target && e.target.checked)
+  if (!checked) {
+    pet.motion.value = false
+    return
+  }
+  const ok = await requestMotionPermission()
+  if (!ok) {
+    pet.motion.value = false
+    toast('未获得设备运动权限', 'error')
+    return
+  }
+  pet.motion.value = true
+}
 
 /* ---------------- 其他 ---------------- */
 const rememberScroll = useSetting('ui.rememberScroll', false)
@@ -377,6 +412,151 @@ onMounted(async () => {
       </div>
     </section>
 
+    <!-- ================= 桌面精灵 ================= -->
+    <section class="card">
+      <div class="card__head">
+        <span class="card__title">桌面精灵 · {{ petConfig.name }}</span>
+        <div v-if="pet.enabled.value" class="pet-head-acts">
+          <button class="btn btn--sm btn--ghost" type="button" @click="resetPetPos">归位</button>
+          <button class="btn btn--sm btn--ghost" type="button" @click="restorePetDefaults">恢复默认</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="row__main">
+          <div class="row__label">启用桌面精灵</div>
+          <div class="row__desc">可拖拽抛投、戳戳互动、自动联动音乐播放</div>
+        </div>
+        <div class="row__ctrl">
+          <label class="switch">
+            <input v-model="pet.enabled.value" type="checkbox">
+            <span class="switch__track" />
+          </label>
+        </div>
+      </div>
+
+      <template v-if="pet.enabled.value">
+        <div class="row">
+          <div class="row__main">
+            <div class="row__label">精灵尺寸</div>
+          </div>
+          <div class="row__ctrl">
+            <div class="seg" role="group" aria-label="精灵尺寸">
+              <button
+                v-for="s in PET_SCALES"
+                :key="s.value"
+                type="button"
+                :class="{ 'is-active': String(pet.scale.value) === s.value }"
+                @click="pet.scale.value = s.value"
+              >{{ s.label }}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row__main">
+            <div class="row__label">重力模拟</div>
+            <div class="row__desc">松手自由落体、支持甩手抛投和触底弹跳</div>
+          </div>
+          <div class="row__ctrl">
+            <label class="switch">
+              <input v-model="pet.gravity.value" type="checkbox">
+              <span class="switch__track" />
+            </label>
+          </div>
+        </div>
+
+        <template v-if="pet.gravity.value">
+          <div class="row">
+            <div class="row__main">
+              <div class="row__label">窗口惯性 / 手机体感</div>
+              <div class="row__desc">PC 拖动或缩放窗口产生惯性碰撞；手机倾斜改重力、晃动弹飞</div>
+            </div>
+            <div class="row__ctrl">
+              <label class="switch">
+                <input :checked="pet.motion.value" type="checkbox" @change="onMotionToggle">
+                <span class="switch__track" />
+              </label>
+            </div>
+          </div>
+
+          <div class="row row--stack-sm">
+            <div class="row__main">
+              <div class="row__label">重力加速度</div>
+            </div>
+            <div class="row__ctrl pet-range-ctrl">
+              <input v-model.number="pet.gravityAccel.value" class="pet-range" type="range" min="400" max="2600" step="50">
+              <span class="pet-range-val">{{ pet.gravityAccel.value }}</span>
+            </div>
+          </div>
+
+          <div class="row row--stack-sm">
+            <div class="row__main">
+              <div class="row__label">触底弹跳</div>
+            </div>
+            <div class="row__ctrl pet-range-ctrl">
+              <input v-model.number="pet.bounce.value" class="pet-range" type="range" min="0" max="0.85" step="0.05">
+              <span class="pet-range-val">{{ Math.round(Number(pet.bounce.value) * 100) }}%</span>
+            </div>
+          </div>
+        </template>
+
+        <div class="row">
+          <div class="row__main">
+            <div class="row__label">自由巡游</div>
+            <div class="row__desc">{{ pet.gravity.value ? '空闲时贴着屏幕底部左右游走' : '空闲时在屏幕内自由漂浮' }}</div>
+          </div>
+          <div class="row__ctrl">
+            <label class="switch">
+              <input v-model="pet.roam.value" type="checkbox">
+              <span class="switch__track" />
+            </label>
+          </div>
+        </div>
+
+        <div v-if="pet.roam.value" class="row row--stack-sm">
+          <div class="row__main">
+            <div class="row__label">游动速度</div>
+          </div>
+          <div class="row__ctrl pet-range-ctrl">
+            <input v-model.number="pet.speed.value" class="pet-range" type="range" min="30" max="150" step="5">
+            <span class="pet-range-val">{{ pet.speed.value }}</span>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row__main">
+            <div class="row__label">静置入睡</div>
+          </div>
+          <div class="row__ctrl">
+            <select v-model="pet.sleepAfterMs.value" class="select" style="width:auto">
+              <option value="30000">30 秒</option>
+              <option value="60000">1 分钟</option>
+              <option value="180000">3 分钟</option>
+              <option value="0">永不入睡</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row__main">
+            <div class="row__label">反转游动朝向</div>
+            <div class="row__desc">更换其他方向的精灵图包时可快速镜像</div>
+          </div>
+          <div class="row__ctrl">
+            <label class="switch">
+              <input v-model="pet.flipSwim.value" type="checkbox">
+              <span class="switch__track" />
+            </label>
+          </div>
+        </div>
+      </template>
+
+      <div class="pet-credit">
+        素材来源：lhh010 · BSD 3-Clause License
+      </div>
+    </section>
+
     <!-- ================= 其他 ================= -->
     <section class="card">
       <div class="card__head"><span class="card__title">其他</span></div>
@@ -578,6 +758,41 @@ onMounted(async () => {
   color: var(--danger);
 }
 
+.pet-head-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pet-range-ctrl {
+  flex: 0 1 230px;
+  min-width: 0;
+}
+
+.pet-range {
+  flex: 1 1 130px;
+  min-width: 90px;
+  max-width: 170px;
+}
+
+.pet-range-val {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-credit {
+  padding: 10px 20px 12px;
+  border-top: 1px solid var(--line-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
 @media (max-width: 720px) {
   .row--stack-sm {
     flex-direction: column;
@@ -587,11 +802,16 @@ onMounted(async () => {
 
   .row--stack-sm .row__ctrl,
   .gate-ctrl,
-  .row__ctrl--field {
+  .row__ctrl--field,
+  .pet-range-ctrl {
     flex: none;
     max-width: none;
     width: 100%;
     justify-content: flex-start;
+  }
+
+  .pet-range {
+    max-width: none;
   }
 }
 </style>

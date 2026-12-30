@@ -12,7 +12,9 @@ import SidebarNav from './components/SidebarNav.vue'
 import TopBar from './components/TopBar.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import DevLock from './components/DevLock.vue'
+import DeskPet from './components/DeskPet.vue'
 import config from './config'
+import petConfig from './config/pet'
 import { applyAccent, applyMode, themePref } from './lib/theme'
 import { useSetting } from './lib/prefs'
 import { loadPlaylist } from './lib/music'
@@ -22,8 +24,9 @@ import { closeDrawer, drawerOpen, installDrawerGesture } from './lib/drawer'
 
 const route = useRoute()
 
-/* 页脚显隐与卡片柔和阴影由设置页控制，这里消费同一份共享 ref（沿用 ui.glow 旧键） */
+/* 页脚显隐、卡片柔和阴影与桌面精灵由设置页控制，这里消费同一份共享 ref */
 const showFooter = useSetting('ui.showFooter', true)
+const showPet = useSetting('ui.pet', petConfig.defaultEnabled)
 const cardShadow = useSetting('ui.glow', true)
 watch(cardShadow, (v) => document.documentElement.classList.toggle('no-glow', !v), { immediate: true })
 
@@ -102,6 +105,7 @@ watch(
     </div>
   </div>
 
+  <DeskPet v-if="showPet" />
   <button class="fab" type="button" title="回到顶部" @click="backToTop">↑</button>
 </template>
 

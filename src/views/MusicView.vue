@@ -149,52 +149,34 @@ function isCurrent(t, i) {
     </header>
 
     <div class="mp-stage">
-      <!-- ================= 主面板：播放细则 ================= -->
+      <!-- ================= 主面板：纯粹正在播放 ================= -->
       <section class="card mp-now">
-        <div class="card__head">
-          <span class="card__title">
-            <AppIcon name="music" :size="14" />
-            正在播放
-          </span>
-        </div>
-
         <div class="card__body mp-now__body">
-          <!-- 歌单条：原来独立成卡的歌单信息，压成一条横带嵌进主板 -->
-          <div class="mp-strip">
-            <div class="mp-strip__cover">
-              <img v-if="music.playlist && music.playlist.cover" :src="music.playlist.cover" alt="">
-              <AppIcon v-else name="music" :size="15" />
-            </div>
-            <div class="mp-strip__info">
-              <div class="mp-strip__name">
-                {{ music.playlist ? music.playlist.name : '正在载入歌单…' }}
-              </div>
-              <div class="mp-strip__sub">
-                {{ (music.playlist && music.playlist.desc) || '共 ' + tracks.length + ' 首曲目' }}
-              </div>
-            </div>
-            <div class="mp-strip__actions">
-              <button class="btn btn--sm btn--primary" type="button" :disabled="isEmpty" @click="playAll">
-                播放全部
-              </button>
-              <button class="btn btn--sm" type="button" :disabled="isEmpty" @click="shufflePlay">
-                随便听听
-              </button>
-            </div>
-          </div>
-
           <NowPlaying />
         </div>
       </section>
 
-      <!-- ================= 侧栏：播放列表 ================= -->
+      <!-- ================= 侧栏：搜索 + 播放列表合二为一 ================= -->
       <aside class="card mp-side">
-        <div class="card__head">
-          <span class="card__title">{{ isSearching ? '搜索结果' : '播放列表' }}</span>
-          <span class="card__hint">
-            <template v-if="onlineState === 'loading'">搜索中…</template>
-            <template v-else>{{ showing.length }} 首{{ isSearching && relayOn ? ' · 网易云' : '' }}</template>
-          </span>
+        <div class="card__head mp-side__head">
+          <div class="mp-side__title-wrap">
+            <span class="card__title">
+              {{ isSearching ? '搜索结果' : (music.playlist ? music.playlist.name : '播放列表') }}
+            </span>
+            <span class="card__hint">
+              <template v-if="onlineState === 'loading'">搜索中…</template>
+              <template v-else>{{ showing.length }} 首{{ isSearching && relayOn ? ' · 网易云' : '' }}</template>
+            </span>
+          </div>
+
+          <div v-if="!isSearching && !isEmpty" class="mp-side__acts">
+            <button class="icon-btn icon-btn--sm" type="button" title="播放全部" aria-label="播放全部" @click="playAll">
+              <AppIcon name="play" :size="13" />
+            </button>
+            <button class="icon-btn icon-btn--sm" type="button" title="随便听听" aria-label="随便听听" @click="shufflePlay">
+              <AppIcon name="shuffle" :size="13" />
+            </button>
+          </div>
         </div>
 
         <div class="mp-side__search">
@@ -237,19 +219,15 @@ function isCurrent(t, i) {
               type="button"
               @click="onRow(i)"
             >
-              <span class="mp-row__idx">
-                <!-- 正在播的那行，序号换成跳动的音柱 -->
-                <span v-if="isCurrent(t, i) && music.playing" class="mp-bars">
-                  <i /><i /><i />
-                </span>
-                <template v-else>{{ String(i + 1).padStart(2, '0') }}</template>
-              </span>
               <span v-if="t.cover" class="mp-row__cover">
-                <img :src="t.cover" alt="" loading="lazy">
+                <img :src="t.cover" alt="" loading="lazy" decoding="async">
               </span>
               <span class="mp-row__main">
                 <span class="mp-row__name">{{ t.name }}</span>
                 <span class="mp-row__artist">{{ t.artist || '未知歌手' }}</span>
+              </span>
+              <span v-if="isCurrent(t, i) && music.playing" class="mp-bars" aria-hidden="true">
+                <i /><i /><i />
               </span>
               <span class="mp-row__dur">{{ fmtTime(t.duration) }}</span>
             </button>
@@ -275,72 +253,8 @@ function isCurrent(t, i) {
   align-items: start;
 }
 
-.mp-now .card__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 .mp-now__body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-/* ---------- 歌单条 ---------- */
-.mp-strip {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 13px;
-  border-radius: var(--radius);
-  background: var(--card-2);
-  border: 1px solid var(--line-soft);
-}
-.mp-strip__cover {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-sm);
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  color: var(--accent);
-}
-.mp-strip__cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.mp-strip__info {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.mp-strip__name {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mp-strip__sub {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.02em;
-  line-height: 1.6;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mp-strip__actions {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  padding: 26px 28px 24px;
 }
 
 /* ---------- 侧栏列表 ---------- */
@@ -350,6 +264,27 @@ function isCurrent(t, i) {
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - var(--topbar-h) - 32px);
+}
+.mp-side__head {
+  min-height: 54px;
+  padding: 12px 16px;
+}
+.mp-side__title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.mp-side__title-wrap .card__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mp-side__acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 .mp-side__search {
   padding: 12px 14px;
@@ -460,20 +395,6 @@ function isCurrent(t, i) {
   color: var(--accent);
   font-weight: 650;
 }
-.mp-row__idx {
-  width: 20px;
-  flex: 0 0 auto;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.02em;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  align-items: center;
-}
-.mp-row.is-current .mp-row__idx {
-  color: var(--accent);
-}
 .mp-row__main {
   flex: 1 1 auto;
   min-width: 0;
@@ -576,17 +497,10 @@ function isCurrent(t, i) {
   }
 }
 
-@media (max-width: 700px) {
-  .mp-strip {
-    flex-wrap: wrap;
-  }
-  .mp-strip__actions {
-    width: 100%;
-  }
-}
-
-/* 触控热区：手机端搜索框/清除键加大（输入框 16px 防 iOS 自动放大见 style.css） */
 @media (max-width: 900px) {
+  .mp-now__body {
+    padding: 18px 16px 16px;
+  }
   .mp-search__input { height: 42px; }
   .mp-search__clear { width: 28px; height: 28px; right: 7px; font-size: 14px; }
 }

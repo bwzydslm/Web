@@ -31,6 +31,10 @@ export function toast(msg, type, ms) {
   el.lastChild.textContent = msg
   ensureHost().appendChild(el)
 
+  if (type === 'success' && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('pet:celebrate'))
+  }
+
   requestAnimationFrame(() => el.classList.add('is-in'))
   setTimeout(() => {
     el.classList.remove('is-in')
