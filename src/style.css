@@ -27,6 +27,8 @@
   --radius-sm: 4px;
   --gap: 18px;
   --ease: cubic-bezier(0.4, 0.16, 0.2, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
 
   /* 字体：正文 / 衬线标题 / 等宽元信息 */
   --font-text: 'MiSans VF', 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
@@ -97,8 +99,9 @@ html[data-theme='eyecare'] {
 }
 
 /* 全屏暖黄遮罩：统一覆盖文字、图片、封面、弹层；pointer-events:none 不挡交互。
-   opacity 强度精确为 0.14，mix-blend-mode: multiply 让暖黄只染亮部、不糊细节。 */
-html[data-theme='eyecare'] body::after {
+   opacity 强度精确为 0.14，mix-blend-mode: multiply 让暖黄只染亮部、不糊细节。
+   常驻透明并在护眼态淡入，浅色 ↔ 护眼切换柔和无闪烁。 */
+body::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -106,6 +109,11 @@ html[data-theme='eyecare'] body::after {
   z-index: 9999;
   background: rgba(235, 198, 108, 0.14);
   mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 0.36s var(--ease-out);
+}
+html[data-theme='eyecare'] body::after {
+  opacity: 1;
 }
 
 /* ----------------------------------------------------------------- 基础 */
@@ -934,12 +942,42 @@ input[type='color'] {
 }
 .empty-mini__ico { font-size: 24px; opacity: 0.65; margin-bottom: 8px; }
 
-/* 入场动画：元素加上 .reveal，用 style="--d:.08s" 控制错开时间 */
+/* 入场动画与路由切页转场（纸面编辑风：柔和淡入 + 轻微上浮） */
 @keyframes rise {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
 }
-.reveal { animation: rise 0.55s var(--ease) both; animation-delay: var(--d, 0s); }
+.reveal { animation: rise 0.46s var(--ease-out) both; animation-delay: var(--d, 0s); }
+
+.page-fade-enter-active {
+  transition: opacity 0.26s var(--ease-out), transform 0.3s var(--ease-out);
+}
+.page-fade-leave-active {
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.page-fade-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.page-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* 按钮轻量按压回弹 */
+.btn:active:not([disabled]),
+.icon-btn:active:not([disabled]) {
+  transform: scale(0.97);
+}
+@media (hover: hover) {
+  .btn:hover:not([disabled]),
+  .icon-btn:hover:not([disabled]) {
+    transform: translateY(-1px);
+  }
+  .btn--block:hover:not([disabled]) {
+    transform: none;
+  }
+}
 
 /* --------------------------------------------------------------- 图墙页 */
 .wall-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: var(--gap); }
@@ -963,10 +1001,18 @@ input[type='color'] {
   background: var(--card);
   box-shadow: var(--shadow);
   cursor: zoom-in;
-  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
+  transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out), border-color 0.24s var(--ease-out);
 }
 .wall__item:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: var(--accent-line); }
-.wall__thumb { width: 100%; display: block; background: var(--card-2); }
+.wall__thumb {
+  width: 100%;
+  display: block;
+  background: var(--card-2);
+  transition: transform 0.48s var(--ease-out);
+}
+@media (hover: hover) {
+  .wall__item:hover .wall__thumb { transform: scale(1.028); }
+}
 .wall__thumb--empty {
   aspect-ratio: 4 / 3;
   display: grid; place-items: center;
@@ -1177,7 +1223,7 @@ html.no-glow .wall__item:hover { box-shadow: none; }
 .toast--success { border-color: var(--accent-line); }
 .toast--error { border-color: rgba(162, 74, 61, 0.45); }
 
-/* 右下角浮动按钮：同样走「纸底 + 细线胶囊」，悬停才出现灰黑强调 */
+/* 右下角浮动按钮：随滚动柔和显隐，走「纸底 + 细线胶囊」 */
 .fab {
   position: fixed; right: 24px; bottom: 86px; z-index: 40;
   width: 44px; height: 44px;
@@ -1190,10 +1236,18 @@ html.no-glow .wall__item:hover { box-shadow: none; }
   font-size: 15px;
   cursor: pointer;
   box-shadow: var(--shadow);
-  transition: color 0.18s var(--ease), border-color 0.18s var(--ease), background-color 0.18s var(--ease), transform 0.18s var(--ease);
+  opacity: 0;
+  transform: translateY(10px) scale(0.92);
+  pointer-events: none;
+  transition: opacity 0.24s var(--ease-out), transform 0.26s var(--ease-spring), color 0.18s var(--ease), border-color 0.18s var(--ease), background-color 0.18s var(--ease);
 }
-.fab:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(-2px); }
-.fab:active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(0); }
+.fab.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.fab.is-visible:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: translateY(-2px); }
+.fab.is-visible:active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); transform: scale(0.95); }
 
 /* 通用小工具 */
 .muted { color: var(--muted); }
@@ -1286,7 +1340,9 @@ html.sidebar-collapsed .nav-item__lock { display: none; }
 /* --------------------------------------------------------------- 响应式 */
 @media (prefers-reduced-motion: reduce) {
   .reveal { animation: none; }
-  * { transition-duration: 0.01ms !important; }
+  .page-fade-enter-from,
+  .page-fade-leave-to { transform: none; }
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
 @media (max-width: 1080px) {

@@ -235,8 +235,13 @@ onMounted(() => {
       {{ activeTag ? `没有「#${activeTag}」相关的碎碎念` : '还没有碎碎念' }}
     </div>
 
-    <ol v-else class="timeline">
-      <li v-for="it in items" :key="it.id" class="tl-item">
+    <TransitionGroup v-else name="tl-list" tag="ol" class="timeline">
+      <li
+        v-for="(it, idx) in items"
+        :key="it.id"
+        class="tl-item reveal"
+        :style="{ '--d': Math.min(idx, 8) * 35 + 'ms' }"
+      >
         <span class="tl-dot" aria-hidden="true" />
         <article class="card tl-card">
           <div class="tl-head">
@@ -279,7 +284,7 @@ onMounted(() => {
           </div>
         </article>
       </li>
-    </ol>
+    </TransitionGroup>
 
     <div v-if="hasMore" class="moments-more">
       <button class="btn" type="button" :disabled="loadingMore" @click="load(true)">
@@ -474,6 +479,22 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   margin-top: 20px;
+}
+
+.tl-list-enter-active,
+.tl-list-leave-active {
+  transition: opacity 0.28s var(--ease-out), transform 0.3s var(--ease-out);
+}
+.tl-list-enter-from {
+  opacity: 0;
+  transform: translateY(10px);
+}
+.tl-list-leave-to {
+  opacity: 0;
+  transform: translateX(-8px);
+}
+.tl-list-move {
+  transition: transform 0.3s var(--ease-out);
 }
 
 @media (max-width: 600px) {

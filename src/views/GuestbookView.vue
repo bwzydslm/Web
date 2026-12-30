@@ -182,22 +182,29 @@ onMounted(() => load())
           {{ loading ? '正在加载…' : '暂无留言' }}
         </div>
 
-        <article v-for="m in items" :key="m.id" class="gb-item">
-          <div class="gb-item__head">
-            <span class="gb-item__name">{{ m.name || '匿名访客' }}</span>
-            <span class="gb-item__time">{{ fmtTime(m.ts) }}</span>
-            <button
-              v-if="canDelete"
-              class="icon-btn icon-btn--sm gb-item__del"
-              type="button"
-              title="删除"
-              @click="remove(m)"
-            >
-              <AppIcon name="close" :size="13" />
-            </button>
-          </div>
-          <p class="gb-item__text">{{ m.content }}</p>
-        </article>
+        <TransitionGroup v-else name="gb-list" tag="div">
+          <article
+            v-for="(m, idx) in items"
+            :key="m.id"
+            class="gb-item reveal"
+            :style="{ '--d': Math.min(idx, 8) * 32 + 'ms' }"
+          >
+            <div class="gb-item__head">
+              <span class="gb-item__name">{{ m.name || '匿名访客' }}</span>
+              <span class="gb-item__time">{{ fmtTime(m.ts) }}</span>
+              <button
+                v-if="canDelete"
+                class="icon-btn icon-btn--sm gb-item__del"
+                type="button"
+                title="删除"
+                @click="remove(m)"
+              >
+                <AppIcon name="close" :size="13" />
+              </button>
+            </div>
+            <p class="gb-item__text">{{ m.content }}</p>
+          </article>
+        </TransitionGroup>
       </div>
     </section>
 
@@ -302,5 +309,18 @@ onMounted(() => load())
 
 .gb-more {
   display: flex;
+}
+
+.gb-list-enter-active,
+.gb-list-leave-active {
+  transition: opacity 0.26s var(--ease-out), transform 0.28s var(--ease-out);
+}
+.gb-list-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.gb-list-leave-to {
+  opacity: 0;
+  transform: translateX(-8px);
 }
 </style>

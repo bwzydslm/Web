@@ -55,28 +55,30 @@ function onWheel(e) {
 <template>
   <section class="np">
     <!-- ================= 曲目信息 ================= -->
-    <header class="np__head">
-      <div class="np__eyebrow">
-        <span>{{ hasTrack ? (music.playing ? 'PLAYING' : 'PAUSED') : 'STANDBY' }}</span>
-        <span v-if="music.resolving" class="np__badge">获取播放地址…</span>
-        <span v-else-if="hasTrack && currentTrack.online" class="np__badge">网易云</span>
-        <span v-if="hasTrack && !music.lyrics.length && !music.resolving" class="np__badge">纯音乐</span>
-      </div>
+    <Transition name="np-head-fade" mode="out-in">
+      <header :key="hasTrack ? currentTrack.id : 'empty'" class="np__head">
+        <div class="np__eyebrow">
+          <span>{{ hasTrack ? (music.playing ? 'PLAYING' : 'PAUSED') : 'STANDBY' }}</span>
+          <span v-if="music.resolving" class="np__badge">获取播放地址…</span>
+          <span v-else-if="hasTrack && currentTrack.online" class="np__badge">网易云</span>
+          <span v-if="hasTrack && !music.lyrics.length && !music.resolving" class="np__badge">纯音乐</span>
+        </div>
 
-      <h2 class="np__name" :title="hasTrack ? currentTrack.name : ''">
-        {{ hasTrack ? currentTrack.name : '未在播放' }}
-      </h2>
+        <h2 class="np__name" :title="hasTrack ? currentTrack.name : ''">
+          {{ hasTrack ? currentTrack.name : '未在播放' }}
+        </h2>
 
-      <p class="np__meta">
-        <template v-if="hasTrack">
-          <span class="np__artist">{{ currentTrack.artist || '未知歌手' }}</span>
-          <span v-if="currentTrack.album" class="np__album">
-            <span class="np__dot">·</span>{{ currentTrack.album }}
-          </span>
-        </template>
-        <span v-else class="np__artist">从播放列表或搜索选一首歌开始</span>
-      </p>
-    </header>
+        <p class="np__meta">
+          <template v-if="hasTrack">
+            <span class="np__artist">{{ currentTrack.artist || '未知歌手' }}</span>
+            <span v-if="currentTrack.album" class="np__album">
+              <span class="np__dot">·</span>{{ currentTrack.album }}
+            </span>
+          </template>
+          <span v-else class="np__artist">从播放列表或搜索选一首歌开始</span>
+        </p>
+      </header>
+    </Transition>
 
     <!-- ================= 歌词主舞台 ================= -->
     <div class="np__lyric">
@@ -179,6 +181,19 @@ function onWheel(e) {
 .np__head {
   text-align: center;
   padding: 6px 8px 4px;
+}
+
+.np-head-fade-enter-active,
+.np-head-fade-leave-active {
+  transition: opacity 0.22s var(--ease-out), transform 0.24s var(--ease-out);
+}
+.np-head-fade-enter-from {
+  opacity: 0;
+  transform: translateY(5px);
+}
+.np-head-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 .np__eyebrow {

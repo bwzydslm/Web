@@ -6,7 +6,7 @@
  *  SPA 的关键收益就体现在这里：切页只换 router-view，侧栏/顶栏不重建。
  * ==========================================================================*/
 
-import { computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import SidebarNav from './components/SidebarNav.vue'
 import TopBar from './components/TopBar.vue'
@@ -50,6 +50,12 @@ function onKeydown(e) {
   if (e.key === 'Escape') closeDrawer()
 }
 
+const showFab = ref(false)
+
+function onScroll() {
+  showFab.value = window.scrollY > 240
+}
+
 function backToTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -64,11 +70,14 @@ onMounted(() => {
   Api.refreshAuth()
   loadPlaylist()
 
+  onScroll()
+  window.addEventListener('scroll', onScroll, { passive: true })
   document.addEventListener('keydown', onKeydown)
   uninstallDrawerGesture = installDrawerGesture()
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll)
   document.removeEventListener('keydown', onKeydown)
   if (uninstallDrawerGesture) uninstallDrawerGesture()
 })
@@ -97,8 +106,10 @@ watch(
       <TopBar />
       <main class="content">
         <RouterView v-slot="{ Component }">
-          <component :is="Component" v-if="!locked" />
-          <DevLock v-else :label="lockedLabel" />
+          <Transition name="page-fade" mode="out-in">
+            <component :is="Component" v-if="!locked" :key="route.path" />
+            <DevLock v-else :key="'lock-' + route.path" :label="lockedLabel" />
+          </Transition>
         </RouterView>
       </main>
       <SiteFooter v-if="showFooter" />
@@ -106,7 +117,14 @@ watch(
   </div>
 
   <DeskPet v-if="showPet" />
-  <button class="fab" type="button" title="回到顶部" @click="backToTop">↑</button>
+  <button
+    class="fab"
+    :class="{ 'is-visible': showFab }"
+    type="button"
+    title="回到顶部"
+    aria-label="回到顶部"
+    @click="backToTop"
+  >↑</button>
 </template>
 
 <style scoped>

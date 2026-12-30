@@ -308,7 +308,8 @@ watch(
       <div
         v-for="(it, idx) in visibleItems"
         :key="it.id || it.src"
-        class="wall__item"
+        class="wall__item reveal"
+        :style="{ '--d': Math.min(idx, 10) * 28 + 'ms' }"
         @click="openLightbox(idx, $event)"
       >
         <div v-if="it.server && canWrite" class="wall__actions">
