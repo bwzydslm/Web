@@ -18,6 +18,7 @@
  */
 
 import { isAuthorized, errorBody } from '../_lib/auth.js';
+import { ensureImageThumbColumn } from '../_lib/schema.js';
 
 const json = (data, status = 200, cache) =>
   new Response(JSON.stringify(data), {
@@ -52,13 +53,15 @@ export async function onRequestGet(context) {
   }
 
   try {
+    await ensureImageThumbColumn(env.DB);
+
     /* 三个查询一次往返（D1 batch） */
     const [statRes, recentRes, noteRes] = await env.DB.batch([
       env.DB.prepare(
         "SELECT COUNT(*) AS total, COALESCE(SUM(size), 0) AS bytes, COALESCE(MAX(created_at), 0) AS latest FROM images WHERE visibility = 'public'"
       ),
       env.DB.prepare(
-        "SELECT id, r2_key, name, tags, size, width, height, created_at FROM images WHERE visibility = 'public' ORDER BY created_at DESC LIMIT 4"
+        "SELECT id, r2_key, thumb_key, name, tags, size, width, height, created_at FROM images WHERE visibility = 'public' ORDER BY created_at DESC LIMIT 4"
       ),
       env.DB.prepare("SELECT * FROM notes WHERE note_key = 'notice'"),
     ]);
@@ -95,6 +98,7 @@ export async function onRequestGet(context) {
         return {
           id: r.id,
           key: r.r2_key,
+          thumbKey: r.thumb_key || '',
           name: r.name,
           tags: r.tags ? r.tags.split(',').filter(Boolean) : [],
           size: r.size,

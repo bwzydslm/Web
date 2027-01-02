@@ -21,6 +21,7 @@ function toItem(row) {
   return {
     id: row.id,
     key: row.r2_key,
+    thumbKey: row.thumb_key || '',
     name: row.name,
     description: row.description,
     tags: row.tags ? row.tags.split(',').filter(Boolean) : [],
@@ -116,8 +117,11 @@ export async function onRequestDelete({ env, params }) {
      *   · 反过来先删记录若对象删失败 → 记录没了、对象成孤儿，
      *     此后再没有任何线索能找到它，只能堆积占用存储。
      * 所以宁可留一条「看得见、可重试」的残记录，也不要留「看不见、找不回」的孤儿对象。 */
-    if (env.BUCKET && row.r2_key) {
-      await env.BUCKET.delete(row.r2_key);
+    if (env.BUCKET) {
+      if (row.r2_key) await env.BUCKET.delete(row.r2_key);
+      if (row.thumb_key && row.thumb_key !== row.r2_key) {
+        await env.BUCKET.delete(row.thumb_key);
+      }
     }
     await env.DB.prepare('DELETE FROM images WHERE id = ?').bind(params.id).run();
     return json({ ok: true, id: params.id, key: row.r2_key });

@@ -77,6 +77,14 @@ export async function onRequestDelete({ env, params }) {
   if (!env.DB) return json({ ok: false, error: 'db_not_bound' }, 500);
   try {
     await env.DB.prepare('DELETE FROM moments WHERE id = ?').bind(params.id).run();
+    try {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM moment_reactions WHERE moment_id = ?').bind(params.id),
+        env.DB.prepare('DELETE FROM moment_reaction_ips WHERE moment_id = ?').bind(params.id),
+      ]);
+    } catch {
+      /* 忽略旧库无表情况 */
+    }
     return json({ ok: true, id: params.id });
   } catch (e) {
     return json({ ok: false, error: 'delete_failed', message: e && e.message ? e.message : String(e) }, 500);

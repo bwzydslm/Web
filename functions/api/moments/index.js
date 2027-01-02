@@ -8,9 +8,26 @@
  */
 
 import { isAuthorized, errorBody } from '../../_lib/auth.js';
+import { ensureMomentReactionsTables } from '../../_lib/schema.js';
 
 const MAX_CONTENT = 2000;
 const MAX_LIMIT = 50;
+
+async function hashVisitorIp(request, env) {
+  const ip =
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for') ||
+    request.headers.get('x-real-ip') ||
+    '';
+  if (!ip) return '';
+  const salt = env.SITE_TOKEN || 'moments-react';
+  const data = new TextEncoder().encode(ip.split(',')[0].trim() + '|react|' + salt);
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 32);
+}
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -42,12 +59,14 @@ function parseTags(raw, content = '') {
   return Array.from(set).slice(0, 10);
 }
 
-function toItem(row) {
+function toItem(row, reactions, myReactions) {
   return {
     id: row.id,
     content: row.content,
     tags: row.tags ? row.tags.split(',').filter(Boolean) : [],
     pinned: !!row.pinned,
+    reactions: reactions || {},
+    myReactions: myReactions || [],
     ts: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -73,8 +92,57 @@ export async function onRequestGet({ request, env }) {
       env.DB.prepare("SELECT tags FROM moments WHERE tags != '' ORDER BY created_at DESC LIMIT 200"),
     ]);
 
-    const items = ((listRes && listRes.results) || []).map(toItem);
+    const rows = (listRes && listRes.results) || [];
     const total = (cntRes && cntRes.results && cntRes.results[0] && cntRes.results[0].total) || 0;
+
+    /* 批量查询本页碎碎念的表情计数与当前访客的点亮状态 */
+    const reactMap = new Map();
+    const mineMap = new Map();
+    if (rows.length) {
+      try {
+        await ensureMomentReactionsTables(env.DB);
+        const ids = rows.map((r) => r.id);
+        const placeholders = ids.map(() => '?').join(',');
+        const ipHash = await hashVisitorIp(request, env);
+
+        const queries = [
+          env.DB.prepare(
+            `SELECT moment_id, emoji, count FROM moment_reactions WHERE moment_id IN (${placeholders}) AND count > 0`
+          ).bind(...ids),
+        ];
+        if (ipHash) {
+          queries.push(
+            env.DB.prepare(
+              `SELECT moment_id, emoji FROM moment_reaction_ips WHERE ip_hash = ? AND moment_id IN (${placeholders})`
+            ).bind(ipHash, ...ids)
+          );
+        }
+
+        const results = await env.DB.batch(queries);
+        for (const r of (results[0] && results[0].results) || []) {
+          let obj = reactMap.get(r.moment_id);
+          if (!obj) {
+            obj = {};
+            reactMap.set(r.moment_id, obj);
+          }
+          obj[r.emoji] = r.count;
+        }
+        if (results[1]) {
+          for (const r of results[1].results || []) {
+            let list = mineMap.get(r.moment_id);
+            if (!list) {
+              list = [];
+              mineMap.set(r.moment_id, list);
+            }
+            list.push(r.emoji);
+          }
+        }
+      } catch {
+        /* 表未建或查询异常时优雅降级，不影响碎碎念列表正常展示 */
+      }
+    }
+
+    const items = rows.map((r) => toItem(r, reactMap.get(r.id), mineMap.get(r.id)));
 
     const tagSet = new Set();
     for (const r of (tagRes && tagRes.results) || []) {

@@ -27,6 +27,7 @@ export async function onRequest(context) {
 
   const isAuthEndpoint = method === 'POST' && (path === '/api/auth/login' || path === '/api/auth/logout');
   const isPublicWrite = method === 'POST' && path === '/api/messages';
+  const isPublicReaction = method === 'POST' && /^\/api\/moments\/[^/]+\/react$/.test(path);
 
   if (isWrite && !isPublicWrite) {
     /* 同源检查：防跨站伪造写请求（CSRF） */
@@ -34,7 +35,7 @@ export async function onRequest(context) {
       return json({ ok: false, error: 'csrf_blocked', message: '跨站写请求已被拒绝' }, 403);
     }
 
-    if (!isAuthEndpoint) {
+    if (!isAuthEndpoint && !isPublicReaction) {
       const authed = await isAuthorized(request, env);
       if (!authed) {
         const configured = expectedToken(env).length > 0;

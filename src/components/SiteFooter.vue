@@ -26,6 +26,15 @@ const f = config.footer
       >
         <AppIcon :name="s.icon" :size="16" />
       </a>
+      <a
+        class="icon-btn icon-btn--sm"
+        href="/rss.xml"
+        target="_blank"
+        rel="noopener"
+        title="RSS 订阅碎碎念"
+      >
+        <AppIcon name="rss" :size="15" />
+      </a>
     </div>
   </footer>
 </template>

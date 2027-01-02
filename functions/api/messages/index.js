@@ -15,6 +15,7 @@
  */
 
 import { isAuthorized, errorBody } from '../../_lib/auth.js';
+import { ensureMessageReplyColumns } from '../../_lib/schema.js';
 
 const MAX_NAME = 24;
 const MAX_CONTENT = 500;
@@ -36,10 +37,12 @@ function toItem(row, withContact) {
     id: row.id,
     name: row.name,
     content: row.content,
+    reply: row.reply || '',
+    replyAt: row.reply_at || 0,
     ts: row.created_at,
-  }
-  if (withContact) item.contact = row.contact
-  return item
+  };
+  if (withContact) item.contact = row.contact;
+  return item;
 }
 
 /** 判断请求是否带了对的口令（只有管理员才看得到 contact）——实现在 _lib/auth.js */
@@ -70,9 +73,11 @@ export async function onRequestGet({ request, env }) {
   const withContact = await isAuthorized(request, env);
 
   try {
+    await ensureMessageReplyColumns(env.DB);
+
     const [listRes, cntRes] = await env.DB.batch([
       env.DB.prepare(
-        'SELECT id, name, content, contact, created_at FROM messages ORDER BY created_at DESC LIMIT ? OFFSET ?'
+        'SELECT id, name, content, contact, reply, reply_at, created_at FROM messages ORDER BY created_at DESC LIMIT ? OFFSET ?'
       ).bind(limit, offset),
       env.DB.prepare('SELECT COUNT(*) AS total FROM messages'),
     ]);

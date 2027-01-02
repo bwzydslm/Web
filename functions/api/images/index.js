@@ -10,6 +10,7 @@
  */
 
 import { isAuthorized, errorBody } from '../../_lib/auth.js';
+import { ensureImageThumbColumn } from '../../_lib/schema.js';
 
 const MAX_LIMIT = 100;
 const json = (data, status = 200) =>
@@ -29,6 +30,7 @@ export function toItem(row) {
   return {
     id: row.id,
     key: row.r2_key,
+    thumbKey: row.thumb_key || '',
     name: row.name,
     description: row.description,
     tags: row.tags ? row.tags.split(',').filter(Boolean) : [],
@@ -127,15 +129,18 @@ export async function onRequestPost({ request, env }) {
   const now = Date.now();
   const id = str(body.id, 64) || crypto.randomUUID();
   const tags = Array.isArray(body.tags) ? body.tags.join(',') : str(body.tags, 300);
+  const thumbKey = str(body.thumbKey, 500);
 
   try {
+    await ensureImageThumbColumn(env.DB);
     await env.DB.prepare(
-      `INSERT INTO images (id, r2_key, name, description, tags, album, mime, size, width, height, visibility, fav, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO images (id, r2_key, thumb_key, name, description, tags, album, mime, size, width, height, visibility, fav, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
         id,
         key,
+        thumbKey,
         str(body.name, 200),
         str(body.description, 2000),
         tags,

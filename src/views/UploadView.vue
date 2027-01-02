@@ -19,6 +19,8 @@ import { toast } from '../lib/toast'
 
 /* ---------------- 常量 ---------------- */
 const MAX_EDGE = 1600
+const THUMB_EDGE = 480
+const THUMB_QUALITY = 0.78
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024 // 与后端 MAX_IMAGE 一致
 const UPLOAD_TIMEOUT_MS = 60000
 
@@ -85,6 +87,7 @@ function addFiles(files) {
       url: URL.createObjectURL(f),
       origSize: f.size,
       sent: null,
+      thumb: null,
       sentSize: 0,
       width: 0,
       height: 0,
@@ -136,32 +139,75 @@ async function compressImage(file, q) {
     return null // 解不出来就传原图
   }
 
-  const w0 = bmp.width || bmp.naturalWidth
-  const h0 = bmp.height || bmp.naturalHeight
-  if (!w0 || !h0) return null
+  try {
+    const w0 = bmp.width || bmp.naturalWidth
+    const h0 = bmp.height || bmp.naturalHeight
+    if (!w0 || !h0) return null
 
-  const scale = Math.min(1, MAX_EDGE / Math.max(w0, h0))
+    const scale = Math.min(1, MAX_EDGE / Math.max(w0, h0))
 
-  /* 尺寸本来就小、体积也不大 → 不必重编码（重编码可能反而变大） */
-  if (scale === 1 && file.size <= 500 * 1024) return null
+    /* 尺寸本来就小、体积也不大 → 不必重编码（重编码可能反而变大） */
+    if (scale === 1 && file.size <= 500 * 1024) return null
 
-  const w = Math.round(w0 * scale)
-  const h = Math.round(h0 * scale)
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(bmp, 0, 0, w, h)
+    const w = Math.round(w0 * scale)
+    const h = Math.round(h0 * scale)
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(bmp, 0, 0, w, h)
 
-  const type = USE_WEBP ? 'image/webp' : 'image/jpeg'
-  const blob = await new Promise((r) => canvas.toBlob(r, type, q))
-  if (!blob || blob.size >= file.size) return null
+    const type = USE_WEBP ? 'image/webp' : 'image/jpeg'
+    const blob = await new Promise((r) => canvas.toBlob(r, type, q))
+    if (!blob || blob.size >= file.size) return null
 
-  const ext = type === 'image/webp' ? '.webp' : '.jpg'
-  const name = file.name.replace(/\.[^.]+$/, '') + ext
+    const ext = type === 'image/webp' ? '.webp' : '.jpg'
+    const name = file.name.replace(/\.[^.]+$/, '') + ext
 
-  return { blob, file: new File([blob], name, { type }), width: w, height: h }
+    return { blob, file: new File([blob], name, { type }), width: w, height: h }
+  } finally {
+    if (bmp && typeof bmp.close === 'function') bmp.close()
+  }
+}
+
+/** 生成最长边 480px 的轻量 WebP 缩略图供图墙快速加载（矢量图或本就小于 480px 时跳过） */
+async function makeThumbnail(file, mainSize) {
+  if (/svg/.test(file.type)) return null
+
+  let bmp
+  try {
+    bmp = await loadBitmap(file)
+  } catch {
+    return null
+  }
+
+  try {
+    const w0 = bmp.width || bmp.naturalWidth
+    const h0 = bmp.height || bmp.naturalHeight
+    if (!w0 || !h0) return null
+    if (Math.max(w0, h0) <= THUMB_EDGE) return null
+
+    const scale = THUMB_EDGE / Math.max(w0, h0)
+    const w = Math.max(1, Math.round(w0 * scale))
+    const h = Math.max(1, Math.round(h0 * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(bmp, 0, 0, w, h)
+
+    const type = USE_WEBP ? 'image/webp' : 'image/jpeg'
+    const blob = await new Promise((r) => canvas.toBlob(r, type, THUMB_QUALITY))
+    if (!blob || (mainSize && blob.size >= mainSize)) return null
+
+    const ext = type === 'image/webp' ? '.webp' : '.jpg'
+    const name = file.name.replace(/\.[^.]+$/, '') + '-thumb' + ext
+    return new File([blob], name, { type })
+  } finally {
+    if (bmp && typeof bmp.close === 'function') bmp.close()
+  }
 }
 
 /* ---------------- 队列操作 ---------------- */
@@ -246,6 +292,17 @@ async function uploadOne(it, idx, total, q, signal) {
       it.sent = it.file
       it.sentSize = it.file.size
     }
+
+    /* 顺手压一张 480px WebP 缩略图，图墙加载速度大幅提升 */
+    try {
+      it.thumb = await makeThumbnail(it.sent || it.file, it.sentSize)
+    } catch {
+      it.thumb = null
+    }
+    if (signal && signal.aborted) {
+      it.status = 'ready'
+      return 'aborted'
+    }
   }
 
   it.status = 'uploading'
@@ -261,7 +318,11 @@ async function uploadOne(it, idx, total, q, signal) {
           ? `上传中 ${idx + 1} / ${total}（${it.progress}%）`
           : `上传中… ${it.progress}%`
       },
-      { signal, timeout: UPLOAD_TIMEOUT_MS },
+      {
+        signal,
+        timeout: UPLOAD_TIMEOUT_MS,
+        thumbs: it.thumb ? [it.thumb] : [],
+      },
     )
     it.status = 'done'
     it.progress = 100

@@ -47,6 +47,8 @@ export const ICONS = {
   'volume-low': '<path d="M4 9.5h3l4.2-3.4v11.8L7 14.5H4Z"/><path d="M15 9.2a4 4 0 0 1 0 5.6"/>',
   lyric: '<path d="M4 6.5h9M4 11h13M4 15.5h7"/><circle cx="18" cy="17" r="2.2"/><path d="M20.2 17v-4.4"/>',
   heart: '<path d="M12 20.2S3.8 15 3.8 9.6A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 8.2 2.4c0 5.4-8.2 10.6-8.2 10.6Z"/>',
+  reply: '<path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+  rss: '<path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5.5" cy="18.5" r="1.5" fill="currentColor" stroke="none"/>',
 }
 
 export default ICONS

@@ -15,9 +15,10 @@
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import petConfig, { usePetPrefs } from '../config/pet'
-import { music } from '../lib/music'
+import { currentTrack, music } from '../lib/music'
 
 const POS_KEY = 'amoyba.pet.pos'
+const GREET_KEY = 'amoyba.pet.greeted'
 const prefs = usePetPrefs()
 
 const action = ref('idle')
@@ -27,6 +28,9 @@ const y = ref(0)
 const flipped = ref(false)
 const dragging = ref(false)
 const airborne = ref(false)
+const bubbleText = ref('')
+const bubbleVisible = ref(false)
+const vw = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
 
 /* 强引用图片缓存 + 切换令牌：保证解码完成再切换 src，彻底杜绝瞬时白屏/缺失 */
 const imgCache = new Map()
@@ -40,6 +44,11 @@ let roamTimer = null
 let emoteTimer = null
 let sleepCheckTimer = null
 let winMotionTimer = null
+let bubbleTimer = null
+let greetTimer = null
+let lastBubbleAt = 0
+let lastHitSpeechAt = 0
+const lastPickedLine = new Map()
 let swimRaf = 0
 let physRaf = 0
 
@@ -142,6 +151,73 @@ const petStyle = computed(() => ({
   height: sizePx.value + 'px',
   transform: `translate3d(${Math.round(x.value)}px, ${Math.round(y.value)}px, 0)`,
 }))
+
+/* 气泡防裁切定位：贴顶翻到底下，贴左/右自动收齐，绝不跑出视口 */
+const bubbleClass = computed(() => ({
+  'is-below': y.value < 130,
+  'is-left': x.value < 96,
+  'is-right': vw.value - (x.value + sizePx.value) < 96,
+}))
+
+function hideBubble() {
+  clearTimeout(bubbleTimer)
+  bubbleTimer = null
+  bubbleVisible.value = false
+}
+
+function say(text, opts = {}) {
+  if (!prefs.speech.value) return
+  const msg = String(text || '').trim()
+  if (!msg) return
+  const now = Date.now()
+  const cooldown = (petConfig.speech && petConfig.speech.cooldown) || 1600
+  if (!opts.force && now - lastBubbleAt < cooldown) return
+
+  lastBubbleAt = now
+  bubbleText.value = msg
+  bubbleVisible.value = true
+  clearTimeout(bubbleTimer)
+  const dur = opts.duration || (petConfig.speech && petConfig.speech.duration) || 3200
+  bubbleTimer = setTimeout(() => {
+    bubbleVisible.value = false
+    bubbleTimer = null
+  }, dur)
+}
+
+function sayFrom(category, vars = null, opts = {}) {
+  const lines = petConfig.speech && petConfig.speech.lines && petConfig.speech.lines[category]
+  if (!lines || !lines.length) return
+  let idx = Math.floor(Math.random() * lines.length)
+  if (lines.length > 1 && lastPickedLine.get(category) === idx) {
+    idx = (idx + 1) % lines.length
+  }
+  lastPickedLine.set(category, idx)
+  let text = lines[idx]
+  if (vars) {
+    for (const k of Object.keys(vars)) {
+      text = text.replaceAll('{' + k + '}', vars[k])
+    }
+  }
+  say(text, opts)
+}
+
+function greetingCategory() {
+  const h = new Date().getHours()
+  if (h < 5 || h >= 23) return 'greetingLateNight'
+  if (h < 12) return 'greetingMorning'
+  if (h < 18) return 'greetingAfternoon'
+  return 'greetingEvening'
+}
+
+function speakTrack(track) {
+  if (!track || !track.name) {
+    sayFrom('musicGeneric')
+    return
+  }
+  const raw = String(track.name).trim()
+  const song = raw.length > 14 ? raw.slice(0, 13) + '…' : raw
+  sayFrom('music', { song }, { force: true, duration: 3600 })
+}
 
 function updateSize() {
   const base = window.innerWidth <= 720 ? petConfig.size.mobile : petConfig.size.desktop
@@ -296,11 +372,13 @@ function ensurePhysicsRunning(showDragInAir = false) {
     let nx = x.value + physVx * dt
     let ny = y.value + physVy * dt
     let hitWall = false
+    let impactSpeed = 0
 
     /* 左 / 右墙碰撞 */
     if (nx <= b.minX) {
       nx = b.minX
       if (physVx < -85 && bounce > 0.02) {
+        impactSpeed = Math.max(impactSpeed, Math.abs(physVx))
         physVx = -physVx * bounce
         physVy *= 0.85
         hitWall = true
@@ -311,6 +389,7 @@ function ensurePhysicsRunning(showDragInAir = false) {
     } else if (nx >= b.maxX) {
       nx = b.maxX
       if (physVx > 85 && bounce > 0.02) {
+        impactSpeed = Math.max(impactSpeed, Math.abs(physVx))
         physVx = -physVx * bounce
         physVy *= 0.85
         hitWall = true
@@ -324,6 +403,7 @@ function ensurePhysicsRunning(showDragInAir = false) {
     if (ny <= b.minY) {
       ny = b.minY
       if (physVy < -85 && bounce > 0.02) {
+        impactSpeed = Math.max(impactSpeed, Math.abs(physVy))
         physVy = -physVy * bounce
         physVx *= 0.82
         hitWall = true
@@ -334,6 +414,7 @@ function ensurePhysicsRunning(showDragInAir = false) {
     } else if (ny >= b.maxY) {
       ny = b.maxY
       if (physVy > 85 && bounce > 0.02) {
+        impactSpeed = Math.max(impactSpeed, Math.abs(physVy))
         physVy = -physVy * bounce
         physVx *= 0.82
         hitWall = true
@@ -345,6 +426,15 @@ function ensurePhysicsRunning(showDragInAir = false) {
 
     x.value = nx
     y.value = ny
+
+    /* 强撞击时冒一句晕乎乎的台词（3 秒冷却防连续弹跳刷屏） */
+    if (impactSpeed > 280) {
+      const tNow = Date.now()
+      if (tNow - lastHitSpeechAt > 3000) {
+        lastHitSpeechAt = tNow
+        sayFrom('throwHit', null, { force: true, duration: 2600 })
+      }
+    }
 
     /* 第一次撞墙/落地后从失重 drag 表情切回正常待机 */
     if (physShowDrag && (hitWall || isRestingAgainstGravity(b))) {
@@ -638,6 +728,7 @@ function scheduleEmote() {
     if (!list.length) return
     const pick = list[Math.floor(Math.random() * list.length)]
     playOneShot(pick)
+    if (Math.random() < 0.32) sayFrom('idle')
   }, randBetween(petConfig.idleEmoteMin || 8000, petConfig.idleEmoteMax || 15000))
 }
 
@@ -672,6 +763,7 @@ function onPointerMove(e) {
     stopPhysics()
     flipped.value = false
     action.value = 'drag'
+    sayFrom('drag')
   }
 
   if (dragMoved) {
@@ -734,6 +826,7 @@ function handlePoke(e) {
 
   if (action.value === 'sleeping') {
     playOneShot('waking')
+    sayFrom('wake', null, { force: true })
     return
   }
 
@@ -744,25 +837,31 @@ function handlePoke(e) {
   if (pokeHits >= 3) {
     pokeHits = 0
     playOneShot('smile-hearts')
+    sayFrom('hearts', null, { force: true })
     return
   }
 
   const rect = e.currentTarget.getBoundingClientRect()
   const isLeft = (e.clientX - rect.left) < rect.width / 2
   playOneShot(isLeft ? 'poke-left' : 'poke-right')
+  sayFrom('poke')
 }
 
 function onDblClick() {
   lastInteractAt = Date.now()
   pokeHits = 0
   playOneShot('smile-hearts')
+  sayFrom('hearts', null, { force: true })
 }
 
 /* ---------------- 外部联动与设置实时响应 ---------------- */
-function onCelebrate() {
+function onCelebrate(e) {
   if (dragging.value || airborne.value) return
   lastInteractAt = Date.now()
   playOneShot('thumbs-up')
+  const custom = e && e.detail && e.detail.text
+  if (custom) say(custom, { force: true, duration: 3000 })
+  else sayFrom('celebrate')
 }
 
 function onResetPos() {
@@ -783,6 +882,7 @@ function onResetPos() {
 function onResize() {
   const newW = window.innerWidth
   const newH = window.innerHeight
+  vw.value = newW
   const shrinkW = prevInnerW ? prevInnerW - newW : 0
   const shrinkH = prevInnerH ? prevInnerH - newH : 0
   prevInnerW = newW
@@ -818,11 +918,26 @@ watch(
       stopSwim()
       flipped.value = false
       action.value = 'music'
+      speakTrack(currentTrack.value)
     } else if (action.value === 'music') {
       action.value = 'idle'
     }
   },
 )
+
+watch(
+  () => currentTrack.value && (currentTrack.value.id || currentTrack.value.name),
+  (nextKey, prevKey) => {
+    if (!nextKey || nextKey === prevKey) return
+    if (music.playing && !dragging.value && !airborne.value) {
+      speakTrack(currentTrack.value)
+    }
+  },
+)
+
+watch(prefs.speech, (on) => {
+  if (!on) hideBubble()
+})
 
 watch([prefs.gravity, prefs.motion], () => {
   refreshMotionSensors()
@@ -896,8 +1011,21 @@ onMounted(() => {
     if (!ms || ms <= 0) return
     if (Date.now() - lastInteractAt >= ms) {
       action.value = 'sleeping'
+      sayFrom('sleep')
     }
   }, 8000)
+
+  /* 同会话首次进入时给一句安静的时段问候 */
+  try {
+    if (!sessionStorage.getItem(GREET_KEY)) {
+      sessionStorage.setItem(GREET_KEY, '1')
+      greetTimer = setTimeout(() => {
+        if (document.visibilityState === 'visible' && !dragging.value && !music.playing) {
+          sayFrom(greetingCategory(), null, { duration: 4000 })
+        }
+      }, 1300)
+    }
+  } catch { /* ignore */ }
 
   window.addEventListener('resize', onResize, { passive: true })
   window.addEventListener('pet:celebrate', onCelebrate)
@@ -911,6 +1039,8 @@ onBeforeUnmount(() => {
   stopWindowMotionWatcher()
   detachDeviceMotion()
   clearOneShot()
+  hideBubble()
+  clearTimeout(greetTimer)
   clearTimeout(roamTimer)
   clearTimeout(emoteTimer)
   clearTimeout(pokeResetTimer)
@@ -939,6 +1069,18 @@ onBeforeUnmount(() => {
     @keydown.enter.prevent="playOneShot('smile-hearts')"
     @keydown.space.prevent="playOneShot('poke-left')"
   >
+    <Transition name="pet-bubble">
+      <div
+        v-if="bubbleVisible && bubbleText"
+        class="desk-pet__bubble"
+        :class="bubbleClass"
+        role="status"
+        aria-live="polite"
+      >
+        {{ bubbleText }}
+      </div>
+    </Transition>
+
     <img
       class="desk-pet__img"
       :class="{ 'is-flipped': flipped }"
@@ -988,5 +1130,127 @@ onBeforeUnmount(() => {
 
 .desk-pet__img.is-flipped {
   transform: scaleX(-1);
+}
+
+/* 纸质小气泡：暖米白细线卡片，绝不遮挡点击与拖拽 */
+.desk-pet__bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(210px, calc(100vw - 32px));
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line, #dedad0);
+  background: var(--card, #fcfbf8);
+  color: var(--text, #1c1b18);
+  font-size: 12px;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  box-shadow: 0 4px 14px rgba(28, 27, 24, 0.08);
+  pointer-events: none;
+}
+
+.desk-pet__bubble::before,
+.desk-pet__bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+
+.desk-pet__bubble::before {
+  bottom: -6px;
+  border-width: 6px 6px 0 6px;
+  border-color: var(--line, #dedad0) transparent transparent transparent;
+}
+
+.desk-pet__bubble::after {
+  bottom: -5px;
+  border-width: 5px 5px 0 5px;
+  border-color: var(--card, #fcfbf8) transparent transparent transparent;
+}
+
+/* 贴近顶部时翻到精灵下方 */
+.desk-pet__bubble.is-below {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+.desk-pet__bubble.is-below::before {
+  bottom: auto;
+  top: -6px;
+  border-width: 0 6px 6px 6px;
+  border-color: transparent transparent var(--line, #dedad0) transparent;
+}
+.desk-pet__bubble.is-below::after {
+  bottom: auto;
+  top: -5px;
+  border-width: 0 5px 5px 5px;
+  border-color: transparent transparent var(--card, #fcfbf8) transparent;
+}
+
+/* 靠左 / 靠右时自动对齐，防溢出视口 */
+.desk-pet__bubble.is-left {
+  left: 0;
+  transform: none;
+  text-align: left;
+}
+.desk-pet__bubble.is-left::before,
+.desk-pet__bubble.is-left::after {
+  left: 24px;
+  transform: none;
+}
+
+.desk-pet__bubble.is-right {
+  left: auto;
+  right: 0;
+  transform: none;
+  text-align: left;
+}
+.desk-pet__bubble.is-right::before,
+.desk-pet__bubble.is-right::after {
+  left: auto;
+  right: 24px;
+  transform: none;
+}
+
+.pet-bubble-enter-active,
+.pet-bubble-leave-active {
+  transition: opacity 0.2s var(--ease-out, ease), transform 0.22s var(--ease-spring, ease);
+}
+.pet-bubble-enter-from,
+.pet-bubble-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px) scale(0.96);
+}
+.desk-pet__bubble.is-left.pet-bubble-enter-from,
+.desk-pet__bubble.is-left.pet-bubble-leave-to,
+.desk-pet__bubble.is-right.pet-bubble-enter-from,
+.desk-pet__bubble.is-right.pet-bubble-leave-to {
+  transform: translateY(4px) scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-bubble-enter-active,
+  .pet-bubble-leave-active {
+    transition: opacity 0.12s linear;
+  }
+  .pet-bubble-enter-from,
+  .pet-bubble-leave-to {
+    transform: translateX(-50%);
+  }
+  .desk-pet__bubble.is-left.pet-bubble-enter-from,
+  .desk-pet__bubble.is-left.pet-bubble-leave-to,
+  .desk-pet__bubble.is-right.pet-bubble-enter-from,
+  .desk-pet__bubble.is-right.pet-bubble-leave-to {
+    transform: none;
+  }
 }
 </style>

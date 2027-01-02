@@ -23,8 +23,10 @@ package-lock.json
 # （里面写了架构细节、数据库 ID、已知问题，不该公开部署）
 HANDOFF.md
 
-# 本工作区的记忆/会话数据：属于本地工具产物，不进公开仓库
+# 本工作区的记忆/会话数据与本地工具配置：不进公开仓库
 .workbuddy/
+.mnemon/
+GEMINI.md
 
 # 网易云中转（ne-relay/）是独立的 Cloudflare Pages 项目，有自己的一套函数与部署
 # 流程，刻意与主站分开管理，不并入本仓库。

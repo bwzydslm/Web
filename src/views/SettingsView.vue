@@ -455,6 +455,19 @@ onMounted(async () => {
 
         <div class="row">
           <div class="row__main">
+            <div class="row__label">气泡台词</div>
+            <div class="row__desc">互动、听歌、入睡或撞墙时冒出小气泡</div>
+          </div>
+          <div class="row__ctrl">
+            <label class="switch">
+              <input v-model="pet.speech.value" type="checkbox">
+              <span class="switch__track" />
+            </label>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row__main">
             <div class="row__label">重力模拟</div>
             <div class="row__desc">松手自由落体、支持甩手抛投和触底弹跳</div>
           </div>

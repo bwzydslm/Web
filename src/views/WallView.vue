@@ -56,6 +56,7 @@ function fromLocal() {
     tags: it.tags || [],
     album: it.album || '',
     src: it.src,
+    thumbSrc: it.src,
     ts: it.ts || 0,
     fav: !!it.fav,
     visibility: it.visibility || 'public',
@@ -65,22 +66,27 @@ function fromLocal() {
 }
 
 function fromServer(items) {
-  return items.map((it) => ({
-    id: it.id,
-    key: it.key,
-    name: it.name || '未命名',
-    description: it.description || '',
-    tags: it.tags || [],
-    album: it.album || '',
-    src: Api.fileUrl(it.key),
-    ts: it.ts || 0,
-    fav: !!it.fav,
-    visibility: it.visibility || 'public',
-    size: it.size || 0,
-    width: it.width || 0,
-    height: it.height || 0,
-    server: true,
-  }))
+  return items.map((it) => {
+    const full = Api.fileUrl(it.key)
+    return {
+      id: it.id,
+      key: it.key,
+      thumbKey: it.thumbKey || '',
+      name: it.name || '未命名',
+      description: it.description || '',
+      tags: it.tags || [],
+      album: it.album || '',
+      src: full,
+      thumbSrc: it.thumbKey ? Api.fileUrl(it.thumbKey) : full,
+      ts: it.ts || 0,
+      fav: !!it.fav,
+      visibility: it.visibility || 'public',
+      size: it.size || 0,
+      width: it.width || 0,
+      height: it.height || 0,
+      server: true,
+    }
+  })
 }
 
 /* ---------------- 加载 ---------------- */
@@ -217,6 +223,7 @@ function openLightbox(idx, ev) {
   const thumbs = wallEl ? Array.from(wallEl.querySelectorAll('.wall__thumb')) : []
   const items = visibleItems.value.map((it, i) => ({
     src: it.src,
+    msrc: it.thumbSrc || it.src,
     w: it.width || 0,
     h: it.height || 0,
     caption: it.name,
@@ -329,7 +336,7 @@ watch(
 
         <img
           class="wall__thumb"
-          :src="it.src"
+          :src="it.thumbSrc || it.src"
           :alt="it.name"
           loading="lazy"
           decoding="async"

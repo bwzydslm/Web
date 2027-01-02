@@ -112,6 +112,11 @@ export default defineConfig({
           })
         },
       },
+      '/rss.xml': {
+        target: 'https://amoyba.pages.dev',
+        changeOrigin: true,
+        secure: true,
+      },
       /* 网易云本地中转（server/netease-proxy.mjs）。
          前端一律按 /ne/xxx 调，这样开发和线上是同一套代码路径；
          线上没有中转时会直接 502，前端会优雅地退回本地曲库。 */

@@ -5,7 +5,8 @@
 
 CREATE TABLE IF NOT EXISTS images (
   id          TEXT    PRIMARY KEY,              -- 随机 UUID
-  r2_key      TEXT    NOT NULL UNIQUE,          -- R2 里的对象路径，例如 2026/05/xxx.jpg
+  r2_key      TEXT    NOT NULL UNIQUE,          -- R2 里的对象路径，例如 pub/2026/05/xxx.jpg
+  thumb_key   TEXT    NOT NULL DEFAULT '',      -- R2 里的 480px 缩略图路径（老图为空则回退原图）
   name        TEXT    NOT NULL DEFAULT '',      -- 标题
   description TEXT    NOT NULL DEFAULT '',      -- 描述
   tags        TEXT    NOT NULL DEFAULT '',      -- 标签，英文逗号分隔，如 日常,风景
@@ -74,6 +75,8 @@ CREATE TABLE IF NOT EXISTS messages (
   content    TEXT    NOT NULL DEFAULT '',
   contact    TEXT    NOT NULL DEFAULT '',   -- 可选：邮箱 / 主页
   ip_hash    TEXT    NOT NULL DEFAULT '',
+  reply      TEXT    NOT NULL DEFAULT '',   -- 博主回信内容
+  reply_at   INTEGER NOT NULL DEFAULT 0,    -- 博主回信时间戳
   created_at INTEGER NOT NULL
 );
 
@@ -105,3 +108,29 @@ CREATE TABLE IF NOT EXISTS moments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_moments_created ON moments (pinned DESC, created_at DESC);
+
+-- ============================================================================
+--  碎碎念轻表情回应（按 IP 哈希防重复刷赞，支持点亮/取消点亮）
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS moment_reactions (
+  moment_id  TEXT    NOT NULL,
+  emoji      TEXT    NOT NULL,
+  count      INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (moment_id, emoji)
+);
+
+CREATE TABLE IF NOT EXISTS moment_reaction_ips (
+  moment_id  TEXT    NOT NULL,
+  emoji      TEXT    NOT NULL,
+  ip_hash    TEXT    NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (moment_id, emoji, ip_hash)
+);
+
+-- ============================================================================
+--  旧库平滑升级语句（已在 Pages Functions 内自动幂等补齐，亦可手动在 D1 控制台执行）
+--   ALTER TABLE messages ADD COLUMN reply TEXT NOT NULL DEFAULT '';
+--   ALTER TABLE messages ADD COLUMN reply_at INTEGER NOT NULL DEFAULT 0;
+--   ALTER TABLE images   ADD COLUMN thumb_key TEXT NOT NULL DEFAULT '';
+-- ============================================================================

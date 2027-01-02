@@ -27,7 +27,12 @@ const contact = ref('')
 /** 蜜罐：正常用户看不见也填不到 */
 const website = ref('')
 
-const canDelete = computed(() => Api.isConfigured())
+/* 博主回信内联编辑 */
+const replyingId = ref('')
+const replyDraft = ref('')
+const savingReply = ref(false)
+
+const canManage = computed(() => Api.isConfigured())
 const hasMore = computed(() => items.value.length < total.value)
 const left = computed(() => MAX_CONTENT - content.value.length)
 
@@ -90,6 +95,39 @@ async function remove(item) {
   }
 }
 
+function startReply(item) {
+  replyingId.value = item.id
+  replyDraft.value = item.reply || ''
+}
+
+function cancelReply() {
+  replyingId.value = ''
+  replyDraft.value = ''
+}
+
+async function saveReply(item, clear = false) {
+  if (savingReply.value) return
+  const text = clear ? '' : replyDraft.value.trim()
+  savingReply.value = true
+  try {
+    const res = await Api.replyMessage(item.id, text)
+    if (res && res.ok && res.item) {
+      item.reply = res.item.reply
+      item.replyAt = res.item.replyAt
+    } else {
+      item.reply = text
+      item.replyAt = text ? Date.now() : 0
+    }
+    replyingId.value = ''
+    replyDraft.value = ''
+    toast(text ? '回信已保存' : '已清除回信', 'success')
+  } catch (e) {
+    toast('保存回信失败：' + (e.message || '未知错误'), 'error')
+  } finally {
+    savingReply.value = false
+  }
+}
+
 function fmtTime(ts) {
   if (!ts) return ''
   const d = new Date(ts)
@@ -105,7 +143,10 @@ function fmtTime(ts) {
   )
 }
 
-onMounted(() => load())
+onMounted(() => {
+  Api.refreshAuth()
+  load()
+})
 </script>
 
 <template>
@@ -192,17 +233,70 @@ onMounted(() => load())
             <div class="gb-item__head">
               <span class="gb-item__name">{{ m.name || '匿名访客' }}</span>
               <span class="gb-item__time">{{ fmtTime(m.ts) }}</span>
-              <button
-                v-if="canDelete"
-                class="icon-btn icon-btn--sm gb-item__del"
-                type="button"
-                title="删除"
-                @click="remove(m)"
-              >
-                <AppIcon name="close" :size="13" />
-              </button>
+              <div v-if="canManage" class="gb-item__tools">
+                <button
+                  class="gb-act"
+                  type="button"
+                  @click="replyingId === m.id ? cancelReply() : startReply(m)"
+                >
+                  <AppIcon name="reply" :size="12" />
+                  <span>{{ m.reply ? '编辑回信' : '回信' }}</span>
+                </button>
+                <button
+                  class="icon-btn icon-btn--sm gb-item__del"
+                  type="button"
+                  title="删除"
+                  @click="remove(m)"
+                >
+                  <AppIcon name="close" :size="13" />
+                </button>
+              </div>
             </div>
             <p class="gb-item__text">{{ m.content }}</p>
+
+            <!-- 博主回信展示 -->
+            <div v-if="m.reply && replyingId !== m.id" class="gb-reply">
+              <div class="gb-reply__head">
+                <span class="gb-reply__label">博主回信</span>
+                <span v-if="m.replyAt" class="gb-reply__time">{{ fmtTime(m.replyAt) }}</span>
+              </div>
+              <p class="gb-reply__text">{{ m.reply }}</p>
+            </div>
+
+            <!-- 博主回信编辑器 -->
+            <div v-if="canManage && replyingId === m.id" class="gb-reply-editor">
+              <textarea
+                v-model="replyDraft"
+                class="textarea gb-reply-editor__input"
+                rows="3"
+                :maxlength="MAX_CONTENT"
+                placeholder="写下给访客的回信…（Ctrl + Enter 保存）"
+                @keydown.ctrl.enter.prevent="saveReply(m)"
+                @keydown.meta.enter.prevent="saveReply(m)"
+              />
+              <div class="gb-reply-editor__actions">
+                <button
+                  class="btn btn--primary btn--sm"
+                  type="button"
+                  :disabled="savingReply"
+                  @click="saveReply(m)"
+                >
+                  {{ savingReply ? '保存中…' : '保存回信' }}
+                </button>
+                <button
+                  v-if="m.reply"
+                  class="btn btn--ghost btn--sm"
+                  type="button"
+                  :disabled="savingReply"
+                  @click="saveReply(m, true)"
+                >
+                  清除回信
+                </button>
+                <button class="btn btn--ghost btn--sm" type="button" @click="cancelReply">
+                  取消
+                </button>
+              </div>
+            </div>
           </article>
         </TransitionGroup>
       </div>
@@ -290,12 +384,37 @@ onMounted(() => load())
   letter-spacing: 0.03em;
   color: var(--muted);
 }
-.gb-item__del {
+.gb-item__tools {
   margin-left: auto;
-  opacity: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gb-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.16s var(--ease), border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+.gb-act:hover {
+  color: var(--accent);
+  border-color: var(--line);
+  background: var(--bg);
+}
+.gb-item__del {
+  opacity: 0.55;
   transition: opacity 0.15s ease;
 }
-.gb-item:hover .gb-item__del {
+.gb-item:hover .gb-item__del,
+.gb-item__del:focus-visible {
   opacity: 1;
 }
 .gb-item__text {
@@ -305,6 +424,60 @@ onMounted(() => load())
   color: var(--text-2);
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* 博主回信便签 */
+.gb-reply {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  border-left: 2.5px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+}
+.gb-reply__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.gb-reply__label {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  font-weight: 600;
+}
+.gb-reply__time {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+.gb-reply__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.gb-reply-editor {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gb-reply-editor__input {
+  min-height: 76px;
+}
+.gb-reply-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .gb-more {

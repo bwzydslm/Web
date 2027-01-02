@@ -37,7 +37,7 @@ function buildDataSource() {
       const h = Number(it.h) || nh || 900
       return {
         src: it.src,
-        msrc: it.src,
+        msrc: it.msrc || it.src,
         w,
         h,
         alt: it.caption || '',

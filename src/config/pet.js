@@ -49,6 +49,83 @@ const petConfig = {
   idleEmoteMax: 15000,
   idleEmotes: ['idle-look', 'idle-spout'],
 
+  /* 纸质小气泡台词（设置页可一键关闭） */
+  speech: {
+    enabled: true,
+    duration: 3200,
+    cooldown: 1600,
+    lines: {
+      greetingLateNight: [
+        '这么晚还在逛呀，早点休息喔 (つд⊂)',
+        '夜深啦，记得护眼别熬太晚~',
+      ],
+      greetingMorning: [
+        '早安！今天也要开心呀 ( •̀ ω •́ )y',
+        '新的一天，来小屋坐坐吗~',
+      ],
+      greetingAfternoon: [
+        '下午好呀，慢慢逛~ (╹ڡ╹ )',
+        '午后有点暖洋洋的，适合听首歌 ♪',
+      ],
+      greetingEvening: [
+        '晚上好呀，辛苦一天啦~',
+        '天黑啦，可以在设置里切护眼模式喔',
+      ],
+      poke: [
+        '干嘛戳我 (・ω・)',
+        '痒痒的~',
+        '咕噜咕噜…',
+        '在的在的！',
+        '戳我也没有薯条喔 🍟',
+      ],
+      hearts: [
+        '嘿嘿，贴贴~ (´▽`ʃ♡ƪ)',
+        '好耶，给你比心！',
+        '喜欢你来串门~',
+      ],
+      drag: [
+        '诶诶别拎我！',
+        '要去哪儿呀~',
+        '悬空了悬空了！',
+      ],
+      throwHit: [
+        '呜哇撞墙啦 (×_×)',
+        '轻点甩嘛…头晕晕',
+        '起飞咯——砰！',
+        '别摇啦要吐泡泡了 o(>< )o',
+      ],
+      music: [
+        '♪ 正在听《{song}》',
+        '戴好耳机啦 · {song}',
+        '这首《{song}》真好听~',
+      ],
+      musicGeneric: [
+        '戴好耳机，跟着晃呀晃 ♪',
+        '音乐响起来啦~',
+      ],
+      sleep: [
+        'zzZ… 先眯一会儿',
+        '困困，摸会鱼…',
+      ],
+      wake: [
+        '唔… 醒了醒了！',
+        '是谁吵醒本鲸 (･ω･` )',
+        '伸个懒腰，继续陪你~',
+      ],
+      celebrate: [
+        '干得漂亮！( •̀ ω •́ )y',
+        '给你点个赞~',
+        '好耶 ✨',
+      ],
+      idle: [
+        '咕噜，想吃薯条了 🍟',
+        '去图墙翻翻照片吗？',
+        '留言板可以留句话喔~',
+        '今天天气怎么样呀',
+      ],
+    },
+  },
+
   /* 浏览器空闲时按优先级逐个预热全部动作（首屏只加载 idle，不阻塞首屏速度） */
   preload: [
     'drag',
@@ -88,6 +165,7 @@ const petConfig = {
 export function usePetPrefs() {
   return {
     enabled:      useSetting('ui.pet', petConfig.defaultEnabled),
+    speech:       useSetting('pet.speech', petConfig.speech.enabled),
     gravity:      useSetting('pet.gravity', petConfig.physics.gravity),
     motion:       useSetting('pet.motion', petConfig.physics.motion),
     gravityAccel: useSetting('pet.gravityAccel', petConfig.physics.accel),
@@ -102,6 +180,7 @@ export function usePetPrefs() {
 
 export function resetPetPrefs(prefs = usePetPrefs()) {
   prefs.enabled.value = petConfig.defaultEnabled
+  prefs.speech.value = petConfig.speech.enabled
   prefs.gravity.value = petConfig.physics.gravity
   prefs.motion.value = petConfig.physics.motion
   prefs.gravityAccel.value = petConfig.physics.accel

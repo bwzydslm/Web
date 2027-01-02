@@ -15,7 +15,10 @@
  * ---------------------------------------------------------------------------
  */
 
+import { ensureImageThumbColumn } from '../_lib/schema.js';
+
 const MAX_IMAGE = 25 * 1024 * 1024; // 单张图 25MB
+const MAX_THUMB = 2 * 1024 * 1024;  // 单张缩略图上限 2MB
 const MAX_AUDIO = 50 * 1024 * 1024; // 单个音频 50MB（Workers 请求体上限 100MB）
 
 const json = (data, status = 200) =>
@@ -161,10 +164,13 @@ export async function onRequestPost({ request, env }) {
   }
 
   /* -------------------------------------------------------------- 图片分支 */
+  await ensureImageThumbColumn(env.DB);
+
   const name = str(form.get('name'), 200);
   const tags = str(form.get('tags'), 300);
   const album = str(form.get('album'), 50) || '未分类';
   const description = str(form.get('description'), 2000);
+  const thumbs = form.getAll('thumbs');
 
   let dims = [];
   try {
@@ -192,24 +198,48 @@ export async function onRequestPost({ request, env }) {
       httpMetadata: { contentType: mime, cacheControl: 'public, max-age=31536000, immutable' },
     });
 
+    /* 可选 480px 缩略图：同可见性前缀写入 R2，读图零查库且私密隔离 */
+    let thumbKey = '';
+    const thumbFile = thumbs[i];
+    if (
+      thumbFile &&
+      typeof thumbFile === 'object' &&
+      'arrayBuffer' in thumbFile &&
+      thumbFile.size > 0 &&
+      thumbFile.size <= MAX_THUMB
+    ) {
+      const thumbMime = thumbFile.type || 'image/webp';
+      thumbKey = prefix + '/thumb/' + id + extOf(thumbFile.name, thumbMime);
+      try {
+        const thumbBuf = await thumbFile.arrayBuffer();
+        await env.BUCKET.put(thumbKey, thumbBuf, {
+          httpMetadata: { contentType: thumbMime, cacheControl: 'public, max-age=31536000, immutable' },
+        });
+      } catch {
+        /* 缩略图写入失败不阻塞主图入库 */
+        thumbKey = '';
+      }
+    }
+
     const title = files.length > 1 && name ? name + ' ' + (i + 1) : name || file.name || '';
     const dim = dims[i] || {};
 
     try {
       await env.DB.prepare(
-        `INSERT INTO images (id, r2_key, name, description, tags, album, mime, size, width, height, visibility, fav, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+        `INSERT INTO images (id, r2_key, thumb_key, name, description, tags, album, mime, size, width, height, visibility, fav, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
       )
         .bind(
-          id, key, title, description, tags, album, mime, file.size,
+          id, key, thumbKey, title, description, tags, album, mime, file.size,
           parseInt(dim.w, 10) || 0, parseInt(dim.h, 10) || 0,
           visibility, now, now
         )
         .run();
     } catch (e) {
-      /* 数据库失败就把刚存进去的文件删掉，别留孤儿 */
+      /* 数据库失败就把刚存进去的主图和缩略图一起删掉，别留孤儿 */
       try {
         await env.BUCKET.delete(key);
+        if (thumbKey) await env.BUCKET.delete(thumbKey);
       } catch (_) {}
       return json(
         { ok: false, error: 'db_insert_failed', message: e && e.message ? e.message : String(e) },
@@ -217,7 +247,7 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
-    created.push({ id, key, name: title, size: file.size, mime, visibility });
+    created.push({ id, key, thumbKey, name: title, size: file.size, mime, visibility });
   }
 
   return json({ ok: true, count: created.length, items: created });

@@ -154,6 +154,11 @@ export function upload(files, meta, onProgress, opts = {}) {
 
     const fd = new FormData()
     Array.from(files).forEach((f) => fd.append('files', f))
+    if (opts.thumbs && opts.thumbs.length) {
+      Array.from(opts.thumbs).forEach((t) => {
+        if (t) fd.append('thumbs', t)
+      })
+    }
     Object.keys(meta || {}).forEach((k) => {
       const v = meta[k]
       if (v !== undefined && v !== null && v !== '') fd.append(k, v)
@@ -246,15 +251,17 @@ export const Api = {
   },
   removeTrack: (id) => req('/api/tracks/' + encodeURIComponent(id), { method: 'DELETE' }),
 
-  /* 留言板：GET 与 POST 公开，DELETE 需要口令 */
+  /* 留言板：GET 与 POST 公开，PATCH(回信) 与 DELETE 需要口令 */
   messages: (params) => {
     const qs = new URLSearchParams(params || {}).toString()
     return req('/api/messages' + (qs ? '?' + qs : ''))
   },
   postMessage: (body) => req('/api/messages', { method: 'POST', body }),
+  replyMessage: (id, reply) =>
+    req('/api/messages/' + encodeURIComponent(id), { method: 'PATCH', body: { reply } }),
   removeMessage: (id) => req('/api/messages/' + encodeURIComponent(id), { method: 'DELETE' }),
 
-  /* 碎碎念：GET 公开，POST / PATCH / DELETE 需要登录态 */
+  /* 碎碎念：GET 与轻表情回应公开，POST / PATCH / DELETE 需要登录态 */
   moments: (params) => {
     const qs = new URLSearchParams(params || {}).toString()
     return req('/api/moments' + (qs ? '?' + qs : ''))
@@ -262,6 +269,8 @@ export const Api = {
   postMoment: (body) => req('/api/moments', { method: 'POST', body }),
   updateMoment: (id, patch) => req('/api/moments/' + encodeURIComponent(id), { method: 'PATCH', body: patch }),
   removeMoment: (id) => req('/api/moments/' + encodeURIComponent(id), { method: 'DELETE' }),
+  reactMoment: (id, emoji) =>
+    req('/api/moments/' + encodeURIComponent(id) + '/react', { method: 'POST', body: { emoji } }),
 }
 
 export default Api
